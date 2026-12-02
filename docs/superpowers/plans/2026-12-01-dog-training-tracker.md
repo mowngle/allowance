@@ -1199,7 +1199,9 @@ const CAP_MS = 15 * 60_000;
 describe('capChimePayload', () => {
   it('names the dog and the cap, and asks for vibrate + requireInteraction', () => {
     const p = capChimePayload('Amos', 15);
-    expect(p.body).toContain('Amos');
+    // The dog's name belongs in the title ("Still training Amos?"); the body
+    // carries the cap. Naming the dog twice reads badly on a lock screen.
+    expect(p.title).toContain('Amos');
     expect(p.body).toContain('15');
     expect(p.url).toBe('/training');
     expect(p.tag).toBe('training-cap');
