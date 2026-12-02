@@ -8,9 +8,9 @@
 // and `db.transaction(cb)` REQUIRES a synchronous callback: an async callback
 // would commit before the awaited work ran. Do not add `async` to these.
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte } from 'drizzle-orm';
 import { db, schema } from './db';
-import { toIsoDate } from './dates';
+import { addDays, todayIso, toIsoDate } from './dates';
 
 /** Shorter than this is a mis-tap: logged, but never counted. */
 export const MIN_COUNTED_MS = 60_000;
@@ -144,4 +144,67 @@ export function isStale(
   now: number = Date.now()
 ): boolean {
   return now > startedAt + capMinutes * 60_000;
+}
+
+export type DayCount = { date: string; count: number };
+
+/** Does this row count? Closed, and at least MIN_COUNTED_MS long. */
+function counts(row: { startedAt: number; endedAt: number | null }): boolean {
+  return row.endedAt !== null && row.endedAt - row.startedAt >= MIN_COUNTED_MS;
+}
+
+/**
+ * How many sessions count toward `isoDate`. Open sessions contribute nothing
+ * until stopped — their duration is not yet known, so today's dots fill on Stop
+ * rather than on Start.
+ */
+export function countForDate(familyId: string, isoDate: string): number {
+  const rows = db
+    .select({
+      startedAt: schema.activitySessions.startedAt,
+      endedAt: schema.activitySessions.endedAt,
+    })
+    .from(schema.activitySessions)
+    .where(
+      and(
+        eq(schema.activitySessions.familyId, familyId),
+        eq(schema.activitySessions.localDate, isoDate)
+      )
+    )
+    .all();
+  return rows.filter(counts).length;
+}
+
+/**
+ * Per-day counts for the seven days ending on `today`, oldest first, with zeroes
+ * filled in. One query over the range: ISO date strings sort lexicographically,
+ * so a BETWEEN on text is correct here.
+ */
+export function lastSevenDays(familyId: string, today: string = todayIso()): DayCount[] {
+  const dates: string[] = [];
+  for (let i = 6; i >= 0; i--) dates.push(addDays(today, -i));
+
+  const rows = db
+    .select({
+      localDate: schema.activitySessions.localDate,
+      startedAt: schema.activitySessions.startedAt,
+      endedAt: schema.activitySessions.endedAt,
+    })
+    .from(schema.activitySessions)
+    .where(
+      and(
+        eq(schema.activitySessions.familyId, familyId),
+        gte(schema.activitySessions.localDate, dates[0]),
+        lte(schema.activitySessions.localDate, today)
+      )
+    )
+    .all();
+
+  const tally = new Map<string, number>(dates.map((d) => [d, 0]));
+  for (const row of rows) {
+    if (!counts(row)) continue;
+    const current = tally.get(row.localDate);
+    if (current !== undefined) tally.set(row.localDate, current + 1);
+  }
+  return dates.map((date) => ({ date, count: tally.get(date) ?? 0 }));
 }

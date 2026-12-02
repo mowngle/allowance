@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { db, schema } from '$lib/server/db';
-import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale } from './training';
-import { seedFamily, seedParent } from './test/seed';
+import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale, countForDate, lastSevenDays } from './training';
+import { seedFamily, seedParent, seedTrainingSession } from './test/seed';
 
 // 2026-12-01 14:30 local time.
 const T = new Date(2026, 11, 1, 14, 30, 0).getTime();
@@ -156,5 +156,113 @@ describe('isStale', () => {
 
   it('is true for a session left open for hours', () => {
     expect(isStale(T, 15, T + 3 * 60 * 60_000)).toBe(true);
+  });
+});
+
+describe('countForDate', () => {
+  it('counts a six-minute session', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    seedTrainingSession({
+      familyId: fam, personId: dad, localDate: '2026-12-01',
+      startedAt: T, endedAt: T + 6 * 60_000,
+    });
+    expect(countForDate(fam, '2026-12-01')).toBe(1);
+  });
+
+  it('excludes a 40-second mis-tap but keeps it in the table', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    seedTrainingSession({
+      familyId: fam, personId: dad, localDate: '2026-12-01',
+      startedAt: T, endedAt: T + 40_000,
+    });
+    expect(countForDate(fam, '2026-12-01')).toBe(0);
+    expect(db.select().from(schema.activitySessions).all()).toHaveLength(1);
+  });
+
+  it('counts a session of exactly one minute', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    seedTrainingSession({
+      familyId: fam, personId: dad, localDate: '2026-12-01',
+      startedAt: T, endedAt: T + 60_000,
+    });
+    expect(countForDate(fam, '2026-12-01')).toBe(1);
+  });
+
+  it('excludes an open session until it is stopped', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    startSession(fam, dad, T);
+    expect(countForDate(fam, '2026-12-01')).toBe(0);
+
+    stopSession(fam, T + 6 * 60_000);
+    expect(countForDate(fam, '2026-12-01')).toBe(1);
+  });
+
+  it('excludes a discarded session', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    startSession(fam, dad, T);
+    discardSession(fam);
+    expect(countForDate(fam, '2026-12-01')).toBe(0);
+  });
+
+  it('buckets by start day: a session begun 11:55pm counts to the day it began', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    const lateNight = new Date(2026, 11, 1, 23, 55, 0).getTime();
+
+    startSession(fam, dad, lateNight);
+    stopSession(fam, lateNight + 10 * 60_000); // 12:05am on the 2nd
+
+    expect(countForDate(fam, '2026-12-01')).toBe(1);
+    expect(countForDate(fam, '2026-12-02')).toBe(0);
+  });
+
+  it('does not count another family sessions', () => {
+    const famA = seedFamily('A');
+    const famB = seedFamily('B');
+    const b = seedParent(famB, 'B-parent');
+    seedTrainingSession({
+      familyId: famB, personId: b, localDate: '2026-12-01',
+      startedAt: T, endedAt: T + 6 * 60_000,
+    });
+    expect(countForDate(famA, '2026-12-01')).toBe(0);
+  });
+});
+
+describe('lastSevenDays', () => {
+  it('returns seven zero-filled days, oldest first', () => {
+    const fam = seedFamily();
+    const days = lastSevenDays(fam, '2026-12-01');
+
+    expect(days).toHaveLength(7);
+    expect(days[0].date).toBe('2026-11-25');
+    expect(days[6].date).toBe('2026-12-01');
+    expect(days.every((d) => d.count === 0)).toBe(true);
+  });
+
+  it('counts per day and ignores days outside the window', () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    const counted = (date: string, offset: number) =>
+      seedTrainingSession({
+        familyId: fam, personId: dad, localDate: date,
+        startedAt: T + offset, endedAt: T + offset + 6 * 60_000,
+      });
+
+    counted('2026-12-01', 0);
+    counted('2026-12-01', 20 * 60_000);
+    counted('2026-11-28', 0);
+    counted('2026-11-20', 0); // before the window
+
+    const days = lastSevenDays(fam, '2026-12-01');
+    const byDate = Object.fromEntries(days.map((d) => [d.date, d.count]));
+
+    expect(byDate['2026-12-01']).toBe(2);
+    expect(byDate['2026-11-28']).toBe(1);
+    expect(days.reduce((n, d) => n + d.count, 0)).toBe(3);
   });
 });
