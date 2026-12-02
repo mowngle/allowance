@@ -28,7 +28,7 @@ const timers: Map<string, NodeJS.Timeout> = (globalStore.__allowanceTrainingTime
 export function capChimePayload(dogName: string, capMinutes: number): PushPayload {
   return {
     title: `Still training ${dogName}?`,
-    body: `${capMinutes} minutes with ${dogName} are up. Tap to stop the session.`,
+    body: `${capMinutes} minutes are up. Tap to stop the session.`,
     url: '/training',
     tag: 'training-cap',
     vibrate: [200, 100, 200, 100, 400],
