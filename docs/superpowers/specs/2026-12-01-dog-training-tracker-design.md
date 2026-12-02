@@ -39,6 +39,12 @@ outcome:
   already belongs to exactly one person. If somebody uses another person's phone,
   the log will name the wrong person; this was accepted in exchange for a
   genuinely one-tap start.
+- **Anyone in the household may stop or discard anyone's session.** *Added after
+  review:* this fell out of the one-tap, no-picker design but was never written
+  down, and it is the decision that makes an accidental Discard a loss of
+  someone else's data rather than only your own. It stays — a household of two
+  adults chasing a dog should not need permissions — but it is why Discard must
+  never sit where a Stop tap might land.
 
 ### Why not build this on top of `chores`
 
@@ -116,10 +122,16 @@ epoch-millisecond timestamps, ISO date strings for dates without a time.
   the tool is for.
 - **An open session does not count toward today until it is stopped**, because
   its duration is not yet known. Today's dots fill on Stop, not on Start.
-- **Nothing is ever deleted.** A 40-second session sitting visibly in the log
-  explains itself. Discard sets `endedAt = startedAt`, producing a zero-length
-  session that the 60-second rule already excludes from counts — no new column,
-  no delete, and the abandoned attempt stays visible in the log.
+- **Nothing is ever deleted.** Discard sets `endedAt = startedAt`, producing a
+  zero-length session that the 60-second rule already excludes from counts — no
+  new column and no delete.
+  *Corrected after review:* an earlier draft justified this by saying a
+  40-second session "sitting visibly in the log explains itself". There is no
+  log view in this design, and specifying one would be scope the feature does
+  not need. Instead, stopping a session shorter than the threshold says so
+  inline — "That was only 0:45 — too short to count" — so a mis-tap reads as
+  too short rather than as the app losing the session. Without that line the
+  rule is invisible at exactly the moment it matters.
 - **`personId` is recorded but never aggregated.** See non-goals.
 
 ## The 15-minute chime
@@ -137,18 +149,39 @@ exactly-once, so a rearm cannot double-fire it.
 would lose its chime across a restart or a deploy. `rearmOpenSessions()` runs at
 boot from `hooks.server.ts`, beside `scheduleReviewReminder()` and the other
 schedulers: for each open session it fires immediately if `fireAt` has passed and
-`alarmedAt` is null, otherwise it re-arms the remaining milliseconds. It uses the
-same `globalThis` guard as `backup.ts` and `review-reminder.ts`, so SvelteKit hot
-reload does not create duplicate timers.
+`alarmedAt` is null, otherwise it re-arms the remaining milliseconds.
+
+*Corrected after review:* an earlier draft said this "uses the same `globalThis`
+guard as `backup.ts`". It does not, and the difference matters to anyone reading
+the code later. `backup.ts` guards *the scheduler* against running twice; here
+only the **timers map** lives on `globalThis`, so it survives a hot reload. There
+is no "already ran" flag, and none is needed: re-entry is safe because `armAlarm`
+disarms any existing timer for that id before arming, and because `alarmedAt`
+makes the chime exactly-once. Do not go looking for a guard that isn't there and
+"fix" its absence.
 
 **Forgotten stops.** The partial unique index means one session left open blocks
 every future start, so this case must be handled explicitly rather than left to
 rot. There is no auto-close: a session is **stale once `now > startedAt +
-capMinutes`** — the same instant the chime fires — and the page then leads with
-the stale state, "Still training? Started 2h 14m ago", offering Stop and Discard.
-So the running state covers the first `capMinutes` and the stale state takes over
-from there; there is no third threshold. One mechanism, and it surfaces the
-forgetting instead of hiding it.
+capMinutes`** — the same instant the chime fires — and `/training` leads with the
+stale state, "Still training? Started 2h 14m ago", offering Stop and Discard. So
+the running state covers the first `capMinutes` and the stale state takes over
+from there. One mechanism, and it surfaces the forgetting instead of hiding it.
+
+**Staleness is a property of the session, not of one page.** *Added after
+review:* an earlier draft described it only as a state of `/training`, which is
+exactly how the home-page entry card shipped showing a three-day-old abandoned
+session as a green "training now". Every surface that displays an open session
+must show it as stale, because a forgotten session blocks every future start and
+the home page is the screen most likely to be looked at while one is stuck.
+
+Three components evaluate this one concept: the server at page load, the client
+on its one-second tick, and the server's own timer. They are reconciled by the
+client deriving elapsed time from a server-supplied `serverNow` offset rather
+than its own clock, so `overCap` agrees with `isStale` by construction. An
+earlier draft claimed "one mechanism, no third threshold", which overstated it —
+there is one *rule*, evaluated in three places, and the offset is what keeps
+them honest.
 
 **Push targeting.** This needs a new `sendToPerson()` alongside the existing
 `sendToFamilyParents()`: the chime belongs to whoever is outside with the dog, not
