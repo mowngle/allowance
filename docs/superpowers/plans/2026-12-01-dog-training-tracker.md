@@ -23,6 +23,7 @@
 - **On a fresh clone, run `npx svelte-kit sync` once** before the test suite — it generates the tsconfig base the suite needs.
 - **Test command shape:** `npx vitest run <file> -t "<test name>"`. Full suite: `npx svelte-kit sync && npm test`.
 - Existing push behaviour must not change. The service worker may only *add* notification options when the payload supplies them.
+- **The server's timezone must be the family's timezone.** Every `localDate` is stamped from server local time. `deploy/compose.yml` currently sets no `TZ`, and `node:20-bookworm-slim` defaults to UTC — so in Docker an evening session would bucket to the next day. Task 11 fixes the deployment; nothing in Tasks 1–10 depends on it, because every test constructs times with `new Date(y, m, d, h, m)`, which is local-time-based and therefore timezone-independent.
 
 ## File Structure
 
@@ -2216,6 +2217,90 @@ git commit -m "docs: list the training log in the README features"
 
 ---
 
+### Task 11: Pin the deployment timezone
+
+**Files:**
+- Modify: `deploy/compose.yml`
+- Modify: `deploy/.env.example`
+- Modify: `SETUP-NEW-HOUSEHOLD.md`
+
+**Interfaces:**
+- Consumes: nothing in code. This is deployment configuration.
+- Produces: a required `TZ` environment variable for the container.
+
+**Why this task exists:** `dates.ts` computes "today" from server local time, by deliberate design ("chore due dates are intuitive day-boundaries, not UTC instants"). `deploy/compose.yml` sets no `TZ` and the `node:20-bookworm-slim` base image defaults to UTC. Running from source on a Mac, local time was the family's time and this never surfaced. In Docker on Linux it means every session, chore, and payout week started after local midnight-minus-offset buckets to the wrong day. Failing loudly at startup is better than silently mis-dating the data.
+
+**The timezone value:** this task needs the family's actual IANA timezone (e.g. `America/Chicago`). Use the value supplied in the dispatch; do not guess one.
+
+- [ ] **Step 1: Require `TZ` in the compose file**
+
+In `deploy/compose.yml`, add an `environment:` block to the `app` service, between `restart:` and `ports:`:
+
+```yaml
+    environment:
+      # The app computes "today" in SERVER LOCAL TIME (see src/lib/server/dates.ts),
+      # so the container must run in the family's timezone. The base image defaults
+      # to UTC, which would bucket evening chores and training sessions into the
+      # next day. Fail to start rather than silently mis-date the data.
+      - TZ=${TZ:?TZ must be set in .env, e.g. TZ=America/Chicago}
+```
+
+- [ ] **Step 2: Add it to the example env file**
+
+In `deploy/.env.example`, add:
+
+```sh
+# The family's timezone, as an IANA name (see
+# https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+# Required: the app computes day boundaries in local time, so leaving this
+# unset would date chores and training sessions by UTC.
+TZ=<THE SUPPLIED TIMEZONE>
+```
+
+Replace `<THE SUPPLIED TIMEZONE>` with the value given in the dispatch.
+
+- [ ] **Step 3: Document it in the setup guide**
+
+In `SETUP-NEW-HOUSEHOLD.md`, in the section covering the `.env` file, add:
+
+```markdown
+### `TZ` — required
+
+Set `TZ` to your household's timezone as an IANA name, for example
+`TZ=America/Chicago`. The app decides what "today" means in the server's local
+time, so an unset `TZ` leaves the container on UTC and evening chores and
+training sessions get dated to the following day. `docker compose up` fails
+with a clear message if it is missing.
+```
+
+- [ ] **Step 4: Verify the compose file fails loudly without `TZ`**
+
+Run: `cd deploy && TZ= docker compose config 2>&1 | tail -3`
+Expected: an error mentioning `TZ must be set in .env`.
+
+If `docker` is not installed on this machine, skip the command and instead confirm by inspection that the `${TZ:?...}` syntax is present in `deploy/compose.yml`, and note in the report that it was unverified.
+
+- [ ] **Step 5: Verify it resolves when set**
+
+Run: `cd deploy && TZ=America/Chicago docker compose config | grep -A1 environment`
+Expected: `TZ=America/Chicago` appears in the resolved config.
+
+Skip with the same note if docker is unavailable.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add deploy/compose.yml deploy/.env.example SETUP-NEW-HOUSEHOLD.md
+git commit -m "fix(deploy): require TZ so day boundaries are local, not UTC
+
+dates.ts computes today in server local time by design, but the compose
+file set no TZ and node:20-bookworm-slim defaults to UTC. On Docker that
+dated evening chores and training sessions to the next day. Fail to start
+rather than mis-date the data."
+```
+
+---
+
 ## Verification Summary
 
 After Task 10, all of these must be true:
@@ -2226,3 +2311,4 @@ After Task 10, all of these must be true:
 - A chime arrives on a real phone after a mid-session server restart, exactly once
 - Discarding a stale session leaves the row in place and fills no dot
 - `/settings` rejects an upper target below the lower one
+- `deploy/compose.yml` refuses to start without `TZ`, and resolves it when set
