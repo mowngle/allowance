@@ -11,6 +11,7 @@ import {
 import { requireFreshPin } from '$lib/server/pinGuard';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
+import { getTrainingConfig } from '$lib/server/training';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   }
   return {
     hasPin: await parentHasPin(locals.session.personId),
+    training: getTrainingConfig(locals.session.familyId),
   };
 };
 
@@ -59,5 +61,37 @@ export const actions: Actions = {
     if (!ok) return fail(400, { error: 'Wrong current PIN.' });
     await clearParentPin(locals.session.personId);
     return { ok: true, message: 'PIN cleared.' };
+  },
+
+  // The HTML min/max attributes are only a convenience; every rule is
+  // enforced here so a hand-crafted POST is rejected too.
+  saveTraining: async ({ locals, request }) => {
+    if (!locals.session || locals.session.role !== 'parent') {
+      return fail(403, { error: 'Parents only' });
+    }
+    const data = await request.formData();
+    const dogName = data.get('dogName')?.toString().trim() ?? '';
+    const capMinutes = Number(data.get('capMinutes'));
+    const targetMin = Number(data.get('targetMin'));
+    const targetMax = Number(data.get('targetMax'));
+
+    if (!dogName) return fail(400, { error: 'Name cannot be empty.' });
+    if (!Number.isInteger(capMinutes) || capMinutes < 1 || capMinutes > 180) {
+      return fail(400, { error: 'Cap must be between 1 and 180 minutes.' });
+    }
+    if (!Number.isInteger(targetMin) || targetMin < 1 || targetMin > 10) {
+      return fail(400, { error: 'Daily target must be between 1 and 10.' });
+    }
+    // Checked against the submitted targetMin, not the stored value.
+    if (!Number.isInteger(targetMax) || targetMax < targetMin || targetMax > 10) {
+      return fail(400, { error: 'The upper target must be at least the lower one.' });
+    }
+
+    db.update(schema.families)
+      .set({ dogName, capMinutes, targetMin, targetMax })
+      .where(eq(schema.families.id, locals.session.familyId))
+      .run();
+
+    return { ok: true, message: 'Training settings saved.' };
   },
 };
