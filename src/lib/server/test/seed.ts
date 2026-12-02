@@ -61,3 +61,34 @@ export function seedCycle(
     .run();
   return id;
 }
+
+export function seedParent(familyId: string, name = 'Parent'): string {
+  const id = crypto.randomUUID();
+  db.insert(schema.persons)
+    .values({ id, familyId, name, role: 'parent', createdAt: Date.now() })
+    .run();
+  return id;
+}
+
+export function seedTrainingSession(opts: {
+  familyId: string;
+  personId: string;
+  localDate: string;
+  startedAt: number;
+  endedAt?: number | null;
+  alarmedAt?: number | null;
+}): string {
+  const id = crypto.randomUUID();
+  db.insert(schema.activitySessions)
+    .values({
+      id,
+      familyId: opts.familyId,
+      personId: opts.personId,
+      localDate: opts.localDate,
+      startedAt: opts.startedAt,
+      endedAt: opts.endedAt ?? null,
+      alarmedAt: opts.alarmedAt ?? null,
+    })
+    .run();
+  return id;
+}

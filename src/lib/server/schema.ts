@@ -9,6 +9,7 @@
 // - The ledger is append-only; a kid's balance is the sum of amount_cents
 //   for that kid's entries. Reversals are new entries with negative amounts.
 
+import { sql } from 'drizzle-orm';
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // ─── Families ────────────────────────────────────────────────────────────────
@@ -24,6 +25,12 @@ export const families = sqliteTable('families', {
   payoutCentsPerYear: integer('payout_cents_per_year').notNull().default(100),
   payoutBonusCents: integer('payout_bonus_cents').notNull().default(0),
   payoutFixedCents: integer('payout_fixed_cents').notNull().default(0),
+  // ─── Dog training tracker ──────────────────────────────────────────────
+  // One tracked activity per household, by design (see the spec's non-goals).
+  dogName: text('dog_name').notNull().default('Amos'),
+  capMinutes: integer('cap_minutes').notNull().default(15),
+  targetMin: integer('target_min').notNull().default(2),
+  targetMax: integer('target_max').notNull().default(3),
   createdAt: integer('created_at').notNull(),
 });
 
@@ -127,6 +134,44 @@ export const choreInstances = sqliteTable(
   (t) => ({
     dueIdx: index('chore_instances_due_idx').on(t.dueDate),
     choreDueUniq: uniqueIndex('chore_instances_chore_due_unique').on(t.choreId, t.dueDate),
+  })
+);
+
+// ─── Activity Sessions (dog training) ────────────────────────────────────────
+//
+// One row per training session. `localDate` is stamped at START, so a session
+// begun at 11:55pm counts toward the day it began and "how many times today" is
+// a single indexed count with no timezone arithmetic on read.
+//
+// endedAt null = in progress. A discard sets endedAt = startedAt, producing a
+// zero-length row that the 60-second rule already excludes from counts; rows are
+// never deleted.
+//
+// The partial unique index allows exactly one open session per household. It is
+// also the double-tap race guard: the losing insert fails and the caller returns
+// the existing open session instead of erroring.
+
+export const activitySessions = sqliteTable(
+  'activity_sessions',
+  {
+    id: text('id').primaryKey(),
+    familyId: text('family_id')
+      .notNull()
+      .references(() => families.id, { onDelete: 'cascade' }),
+    // Who trained — taken from the device's person, with no picker.
+    personId: text('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    localDate: text('local_date').notNull(), // 'YYYY-MM-DD', stamped at start
+    startedAt: integer('started_at').notNull(),
+    endedAt: integer('ended_at'),
+    alarmedAt: integer('alarmed_at'),
+  },
+  (t) => ({
+    familyDateIdx: index('activity_sessions_family_date_idx').on(t.familyId, t.localDate),
+    oneOpenPerFamily: uniqueIndex('activity_sessions_one_open_per_family')
+      .on(t.familyId)
+      .where(sql`${t.endedAt} is null`),
   })
 );
 
@@ -254,6 +299,7 @@ export type Family = typeof families.$inferSelect;
 export type Person = typeof persons.$inferSelect;
 export type Chore = typeof chores.$inferSelect;
 export type ChoreInstance = typeof choreInstances.$inferSelect;
+export type ActivitySession = typeof activitySessions.$inferSelect;
 export type PayoutCycle = typeof payoutCycles.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type Device = typeof devices.$inferSelect;

@@ -62,34 +62,24 @@ export type PushPayload = {
   body: string;
   url?: string; // where notificationclick should navigate
   tag?: string; // notification group / dedup
+  // Only the training chime sets these two; omitted elsewhere so existing
+  // notifications keep their current behaviour exactly.
+  vibrate?: number[];
+  requireInteraction?: boolean;
 };
 
-export async function sendToFamilyParents(familyId: string, payload: PushPayload): Promise<void> {
+export type PushTarget = { id: string; endpoint: string; p256dh: string; auth: string };
+
+async function deliver(targets: PushTarget[], payload: PushPayload): Promise<void> {
   if (!configure()) {
     console.warn('[push] VAPID keys not configured, skipping send.');
     return;
   }
-
-  const subs = await db
-    .select({
-      id: schema.pushSubscriptions.id,
-      endpoint: schema.pushSubscriptions.endpoint,
-      p256dh: schema.pushSubscriptions.p256dh,
-      auth: schema.pushSubscriptions.auth,
-    })
-    .from(schema.pushSubscriptions)
-    .innerJoin(schema.devices, eq(schema.devices.id, schema.pushSubscriptions.deviceId))
-    .innerJoin(schema.persons, eq(schema.persons.id, schema.devices.personId))
-    .where(and(eq(schema.persons.familyId, familyId), eq(schema.persons.role, 'parent')));
-
   await Promise.all(
-    subs.map(async (s) => {
+    targets.map(async (s) => {
       try {
         await webpush.sendNotification(
-          {
-            endpoint: s.endpoint,
-            keys: { p256dh: s.p256dh, auth: s.auth },
-          },
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           JSON.stringify(payload),
           { TTL: 60 }
         );
@@ -105,4 +95,56 @@ export async function sendToFamilyParents(familyId: string, payload: PushPayload
       }
     })
   );
+}
+
+function subscriptionColumns() {
+  return {
+    id: schema.pushSubscriptions.id,
+    endpoint: schema.pushSubscriptions.endpoint,
+    p256dh: schema.pushSubscriptions.p256dh,
+    auth: schema.pushSubscriptions.auth,
+  };
+}
+
+async function parentTargets(familyId: string): Promise<PushTarget[]> {
+  return db
+    .select(subscriptionColumns())
+    .from(schema.pushSubscriptions)
+    .innerJoin(schema.devices, eq(schema.devices.id, schema.pushSubscriptions.deviceId))
+    .innerJoin(schema.persons, eq(schema.persons.id, schema.devices.personId))
+    .where(and(eq(schema.persons.familyId, familyId), eq(schema.persons.role, 'parent')));
+}
+
+export async function sendToFamilyParents(familyId: string, payload: PushPayload): Promise<void> {
+  await deliver(await parentTargets(familyId), payload);
+}
+
+/**
+ * Subscriptions to chime for `personId`.
+ *
+ * Prefers that person's own devices — the training chime belongs to whoever is
+ * outside with the dog, not to the whole household. Kid tablets run the wrapper
+ * APK and have no web-push subscription (see schema.ts), so when the person has
+ * none we fall back to the family's parents rather than chiming nowhere.
+ */
+export async function resolvePersonTargets(personId: string): Promise<PushTarget[]> {
+  const own = await db
+    .select(subscriptionColumns())
+    .from(schema.pushSubscriptions)
+    .innerJoin(schema.devices, eq(schema.devices.id, schema.pushSubscriptions.deviceId))
+    .where(eq(schema.devices.personId, personId));
+  if (own.length > 0) return own;
+
+  const person = await db
+    .select({ familyId: schema.persons.familyId })
+    .from(schema.persons)
+    .where(eq(schema.persons.id, personId))
+    .limit(1);
+  const familyId = person[0]?.familyId;
+  if (!familyId) return [];
+  return parentTargets(familyId);
+}
+
+export async function sendToPerson(personId: string, payload: PushPayload): Promise<void> {
+  await deliver(await resolvePersonTargets(personId), payload);
 }

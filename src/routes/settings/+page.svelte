@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData, ActionData } from './$types';
+  import { enhance } from '$app/forms';
   export let data: PageData;
   export let form: ActionData;
 
@@ -171,3 +172,62 @@
     </form>
   </section>
 {/if}
+
+<section class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+  <h2 class="font-medium">Dog training</h2>
+  <p class="text-xs text-slate-500 mt-1">
+    The chime fires on the trainer's phone if a session runs past the cap.
+  </p>
+  <form method="POST" action="?/saveTraining" use:enhance class="mt-4 space-y-3">
+    <label class="block">
+      <span class="text-sm font-medium">Name</span>
+      <input
+        name="dogName"
+        value={data.training.dogName}
+        required
+        class="mt-1 block w-full rounded border-slate-300 border p-2 text-sm"
+      />
+    </label>
+    <label class="block">
+      <span class="text-sm font-medium">Chime after (minutes)</span>
+      <input
+        name="capMinutes"
+        type="number"
+        min="1"
+        max="180"
+        value={data.training.capMinutes}
+        required
+        class="mt-1 block w-full rounded border-slate-300 border p-2 text-sm"
+      />
+    </label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block">
+        <span class="text-sm font-medium">Times a day (goal)</span>
+        <input
+          name="targetMin"
+          type="number"
+          min="1"
+          max="10"
+          value={data.training.targetMin}
+          required
+          class="mt-1 block w-full rounded border-slate-300 border p-2 text-sm"
+        />
+      </label>
+      <label class="block">
+        <span class="text-sm font-medium">…up to</span>
+        <input
+          name="targetMax"
+          type="number"
+          min="1"
+          max="10"
+          value={data.training.targetMax}
+          required
+          class="mt-1 block w-full rounded border-slate-300 border p-2 text-sm"
+        />
+      </label>
+    </div>
+    <button class="w-full rounded-lg bg-brand-700 hover:bg-brand-800 text-white py-2 font-medium">
+      Save
+    </button>
+  </form>
+</section>

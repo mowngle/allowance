@@ -36,6 +36,13 @@
       "when": 1782095145077,
       "tag": "0004_lumpy_khan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796176107170,
+      "tag": "0005_smooth_ender_wiggin",
+      "breakpoints": true
     }
   ]
 }

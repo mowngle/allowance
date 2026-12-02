@@ -18,10 +18,29 @@ import {
   getBalanceCents,
 } from '$lib/server/family';
 import { countMissedWeeks } from '$lib/server/payouts';
+import { getTrainingConfig, getOpenSession, countForDate, isStale } from '$lib/server/training';
+import { todayIso } from '$lib/server/dates';
 import { requireFreshPin } from '$lib/server/pinGuard';
 import { sendToFamilyParents } from '$lib/server/push';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
+
+// Home-page entry card for the dog-training tracker. Synchronous on purpose:
+// training.ts is better-sqlite3 and must not be awaited (see its header).
+function trainingCard(familyId: string) {
+  const config = getTrainingConfig(familyId);
+  const open = getOpenSession(familyId);
+  return {
+    dogName: config.dogName,
+    targetMin: config.targetMin,
+    targetMax: config.targetMax,
+    todayCount: countForDate(familyId, todayIso()),
+    running: open !== null,
+    // Staleness is a property of the session, not of one page: every surface
+    // showing an open session must agree. /training shows the amber card.
+    stale: open !== null && isStale(open.startedAt, config.capMinutes),
+  };
+}
 
 export const load: PageServerLoad = async ({ locals }) => {
   const session = locals.session;
@@ -34,7 +53,15 @@ export const load: PageServerLoad = async ({ locals }) => {
       getWeekProgress(session.personId),
       getBalanceCents(session.personId),
     ]);
-    return { chores, progress, balanceCents, kids: null, pending: null, missedWeeks: 0 };
+    return {
+      chores,
+      progress,
+      balanceCents,
+      kids: null,
+      pending: null,
+      missedWeeks: 0,
+      training: trainingCard(session.familyId),
+    };
   }
 
   // Parent dashboard
@@ -46,7 +73,14 @@ export const load: PageServerLoad = async ({ locals }) => {
     // forgotten review isn't only discoverable by opening /review.
     countMissedWeeks(session.familyId),
   ]);
-  return { chores: null, progress: null, kids, pending, missedWeeks };
+  return {
+    chores: null,
+    progress: null,
+    kids,
+    pending,
+    missedWeeks,
+    training: trainingCard(session.familyId),
+  };
 };
 
 async function notifyChoreDone(familyId: string, kidName: string): Promise<void> {

@@ -14,7 +14,14 @@ sw.addEventListener('activate', (event) => {
 });
 
 sw.addEventListener('push', (event: PushEvent) => {
-  let payload: { title?: string; body?: string; url?: string; tag?: string } = {};
+  let payload: {
+    title?: string;
+    body?: string;
+    url?: string;
+    tag?: string;
+    vibrate?: number[];
+    requireInteraction?: boolean;
+  } = {};
   try {
     if (event.data) payload = event.data.json();
   } catch {
@@ -29,6 +36,13 @@ sw.addEventListener('push', (event: PushEvent) => {
     tag: payload.tag ?? 'allowance',
     data: { url: payload.url ?? '/' },
   };
+  // Added only when the payload asks for them, so chore-done and review
+  // notifications keep behaving exactly as they do today.
+  if (Array.isArray(payload.vibrate)) {
+    (options as NotificationOptions & { vibrate?: number[] }).vibrate = payload.vibrate;
+  }
+  if (payload.requireInteraction) options.requireInteraction = true;
+
   event.waitUntil(sw.registration.showNotification(title, options));
 });
 

@@ -1,5 +1,5 @@
 # Run the allowance app from the prebuilt image. See SETUP-NEW-HOUSEHOLD.md.
-#   1. cp .env.example .env   (then set ORIGIN to this machine's LAN address)
+#   1. cp .env.example .env   (then set ORIGIN to this machine's LAN address and TZ to your timezone)
 #   2. docker compose up -d
 # Update later:  docker compose pull && docker compose up -d
 
@@ -7,6 +7,12 @@ services:
   app:
     image: ghcr.io/mowngle/allowance:latest
     restart: unless-stopped
+    environment:
+      # The app computes "today" in SERVER LOCAL TIME (see src/lib/server/dates.ts),
+      # so the container must run in the family's timezone. The base image defaults
+      # to UTC, which would bucket evening chores and training sessions into the
+      # next day. Fail to start rather than silently mis-date the data.
+      - TZ=${TZ:?TZ must be set in .env, e.g. TZ=America/Chicago}
     ports:
       # host:container — set HOST_PORT in .env to change the external port.
       - "${HOST_PORT:-3000}:3000"

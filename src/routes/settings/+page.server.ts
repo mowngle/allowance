@@ -11,6 +11,8 @@ import {
 import { requireFreshPin } from '$lib/server/pinGuard';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
+import { getTrainingConfig, parseTrainingSettings } from '$lib/server/training';
+import { rearmOpenSessions } from '$lib/server/training-alarm';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
@@ -22,6 +24,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   }
   return {
     hasPin: await parentHasPin(locals.session.personId),
+    training: getTrainingConfig(locals.session.familyId),
   };
 };
 
@@ -59,5 +62,36 @@ export const actions: Actions = {
     if (!ok) return fail(400, { error: 'Wrong current PIN.' });
     await clearParentPin(locals.session.personId);
     return { ok: true, message: 'PIN cleared.' };
+  },
+
+  // The HTML min/max attributes are only a convenience; every rule is enforced
+  // in parseTrainingSettings (training.ts) so a hand-crafted POST is rejected
+  // too — and so the cross-field rule is unit-testable without a request.
+  saveTraining: async ({ locals, request }) => {
+    if (!locals.session || locals.session.role !== 'parent') {
+      return fail(403, { error: 'Parents only' });
+    }
+    const data = await request.formData();
+    const parsed = parseTrainingSettings({
+      dogName: data.get('dogName'),
+      capMinutes: data.get('capMinutes'),
+      targetMin: data.get('targetMin'),
+      targetMax: data.get('targetMax'),
+    });
+    if (!parsed.ok) return fail(400, { error: parsed.error });
+
+    db.update(schema.families)
+      .set(parsed.value)
+      .where(eq(schema.families.id, locals.session.familyId))
+      .run();
+
+    // An in-flight chime was armed against the old cap; rebuild it so the
+    // timer, isStale and the client all agree. armAlarm disarms first, so
+    // this is idempotent.
+    void rearmOpenSessions().catch((e) =>
+      console.error('[training] rearm after settings change failed:', e)
+    );
+
+    return { ok: true, message: 'Training settings saved.' };
   },
 };

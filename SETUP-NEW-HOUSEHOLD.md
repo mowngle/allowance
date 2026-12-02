@@ -23,6 +23,27 @@ you; it looks like `https://allowance-scoreboard.<name>.workers.dev`).
 - **Docker** (for the recommended and build paths) **or Node.js 20+** (for the manual path).
 - For the **recommended** path, nothing else — you just download two files (below). The **Advanced** paths instead clone the public repo `github.com/mowngle/allowance`.
 
+### `TZ` — required
+
+Both `.env` templates (`deploy/.env.example` for the quick start, `.env.docker.example`
+for the two Advanced paths) ship with `TZ` **blank** on purpose. You must set it yourself
+to your household's timezone as an IANA name, for example `TZ=America/Chicago` or
+`TZ=Europe/London`. Nothing is filled in for you. The app decides what "today" means in
+the server's local time, so a wrong or missing value would date evening chores and
+training sessions to the wrong day.
+
+On **either Docker path** — the prebuilt image and the build-from-source one — this is
+enforced: until you set `TZ`, Docker Compose stops with an error naming it. That applies
+to *every* compose command, not only `up`, because Compose reads the whole file before
+running anything — so on the build path, set `TZ` before you `build`.
+
+The **manual (Node.js) path has no such gate**, because the check lives in
+`compose.yml`. There, a `TZ=` line in your `.env` is applied when you launch with
+`node -r dotenv/config build` (Node 16 and later honour it), but if you leave it blank
+nothing fails — the app silently uses whatever timezone the host machine is set to. So
+on that path either set `TZ` yourself or make sure the host's own system timezone is
+your household's.
+
 > **Tip:** give the host machine a **fixed IP** in your router (a "DHCP reservation").
 > Everyone's bookmarks and the app's security setting depend on the address not
 > changing.
@@ -60,6 +81,8 @@ and launches). Prefer to see each step? Follow the manual version:
 
 **Update later:** `docker compose pull && docker compose up -d`.
 
+**Upgrading an existing install:** builds from this version on require `TZ` in your `.env`, so day boundaries (chore due dates, training sessions) land on your local midnight instead of UTC. Add a line such as `TZ=America/New_York`, using your own [IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Without it, `docker compose up` stops with an error naming `TZ`.
+
 ---
 
 ## Advanced: build from source (Docker)
@@ -70,10 +93,19 @@ git clone https://github.com/mowngle/allowance
 cd allowance
 ```
 
-**1. Create your config file**
+**1. Create your config file, and set your timezone in it**
 ```sh
 cp .env.docker.example .env
 ```
+The template ships `TZ` blank. Set it now, before any other command, to your
+household's [IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones):
+```
+TZ=America/Chicago
+```
+This has to come first: every `docker compose` command interpolates this file, so
+while `TZ` is blank they all stop with an error naming it — `build` included, not
+just `up`. Day boundaries (chore due dates, training sessions) are computed in the
+container's local time, which is why the value is required rather than defaulted.
 
 **2. Build the image**
 ```sh
@@ -124,11 +156,15 @@ cp .env.docker.example .env
 npm run gen-secrets   # paste the 4 lines into .env
 ```
 (That's the root `.env.docker.example` template — used when running Node directly, not the `deploy/.env.example` from the quick start.)
-Then in `.env` set your address and a **local** database path:
+Then in `.env` set your address, a **local** database path, and your timezone:
 ```
 ORIGIN=http://192.168.1.50:3000
 DATABASE_URL=./allowance.db
+TZ=America/Chicago
 ```
+Nothing checks `TZ` on this path (the check lives in `compose.yml`), so if you leave it
+blank the app quietly follows the host machine's own timezone — see
+[`TZ` — required](#tz--required).
 
 **3. Set up the database, build, and run**
 ```sh
