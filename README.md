@@ -19,6 +19,9 @@ the only thing ever shared between homes.
   across linked households via a small Cloudflare Worker; **money stays private to each home**
 - **Fire-tablet wrapper** — a Kotlin WebView app so kids' Amazon Fire tablets reach the app
   without a browser
+- **Training log** — one tap to start and stop a dog-training session, recording
+  who did it, with a push chime to the trainer's phone if a session runs past its
+  cap. A seven-day strip shows whether the daily goal is actually being met.
 
 ## Quick start (self-host)
 
