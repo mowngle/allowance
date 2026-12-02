@@ -7,6 +7,7 @@ import { ensureSecrets } from '$lib/server/bootstrap';
 import { scheduleNightlySummaryPush } from '$lib/server/scoreboard-sync';
 import { startMdnsAdvertisement } from '$lib/server/mdns';
 import { scheduleReviewReminder } from '$lib/server/review-reminder';
+import { rearmOpenSessions } from '$lib/server/training-alarm';
 
 // Boot-time work — runs once on first request.
 ensureSecrets();
@@ -14,6 +15,9 @@ scheduleNightlyBackup();
 scheduleNightlySummaryPush();
 startMdnsAdvertisement();
 scheduleReviewReminder();
+// An open training session's chime lives in a setTimeout, which does not
+// survive a restart. Rebuild them from the database.
+void rearmOpenSessions().catch((e) => console.error('[training-alarm] rearm failed:', e));
 
 export const handle: Handle = async ({ event, resolve }) => {
   const cookie = event.cookies.get(COOKIE_NAME);
