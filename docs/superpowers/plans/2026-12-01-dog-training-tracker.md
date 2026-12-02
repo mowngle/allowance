@@ -2170,10 +2170,15 @@ Expected: 1 passed. If `result.tables.activity_sessions` is `undefined`, the mig
 Run: `npx svelte-kit sync && npm test`
 Expected: every test passes, including all pre-existing ones. Record the final pass count.
 
-- [ ] **Step 4: Typecheck**
+- [ ] **Step 4: Typecheck — no regression against the known baseline**
 
 Run: `npm run check`
-Expected: zero errors.
+
+Expected: **8 errors and 3 warnings across 7 files** — the measured pre-existing baseline on this repo, not zero. They are untyped-dependency errors in `src/lib/server/pin.ts` (5), `src/lib/server/bootstrap.ts:16`, `src/lib/server/push.ts:9` (the `web-push` import), and route `.svelte` files.
+
+The gate is **no new errors**, and specifically none in `schema.ts`, `training.ts`, `training-alarm.ts`, `service-worker.ts`, `hooks.server.ts`, or anything under `src/routes/training/`. A count above 8, or any error naming a file this branch created or modified, fails the gate.
+
+Do **not** "fix" the pre-existing eight. They are outside this feature's scope and touching them would widen the diff for no benefit.
 
 - [ ] **Step 5: Verify the restart path by hand**
 
@@ -2306,7 +2311,7 @@ rather than mis-date the data."
 After Task 10, all of these must be true:
 
 - `npx svelte-kit sync && npm test` passes in full, pre-existing tests included
-- `npm run check` reports zero errors
+- `npm run check` reports no more than its pre-existing baseline of 8 errors / 3 warnings, and names no file this branch created or modified
 - The partial unique index SQL contains `WHERE "ended_at" is null`
 - A chime arrives on a real phone after a mid-session server restart, exactly once
 - Discarding a stale session leaves the row in place and fills no dot
