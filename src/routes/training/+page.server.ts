@@ -59,12 +59,17 @@ export const actions: Actions = {
   stop: async ({ locals }) => {
     const session = locals.session;
     if (!session) return fail(403, { error: 'Not allowed.' });
-    const stopped = stopSession(session.familyId);
+    // One clock for both answers: `now` is what gets persisted as endedAt and
+    // what the page is told. Taking a second Date.now() here would let a stop
+    // landing on the 60-second boundary be counted one way and explained the
+    // other — no dot, and no "too short" line either.
+    const now = Date.now();
+    const stopped = stopSession(session.familyId, now);
     if (!stopped) return { ok: true };
     disarmAlarm(stopped.id);
     // Tell the page when a session was too short to count, so a mis-tap reads
     // as "too short" rather than as the app losing the session.
-    return { ok: true, elapsedMs: Date.now() - stopped.startedAt };
+    return { ok: true, elapsedMs: now - stopped.startedAt };
   },
 
   discard: async ({ locals }) => {

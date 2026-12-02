@@ -144,9 +144,19 @@ else
   echo "Set TZ=$tz"
 fi
 
-# The app needs TZ to be set (day boundaries are local); catch existing installs too.
-if ! grep -q '^TZ=.' .env; then
+# The app needs a USABLE TZ (day boundaries are local); catch existing installs,
+# and values typed straight into .env, which never went through valid_tz above.
+# Non-empty is not enough, and neither is compose's ${TZ:?}: Node falls back to
+# UTC without a word for a name it doesn't recognise, which is the very failure
+# requiring TZ exists to prevent.
+env_tz="$(sed -n 's/^TZ=//p' .env | head -n 1 | tr -d '\r')"
+if [ -z "$env_tz" ]; then
   echo "$(pwd)/.env has no TZ set. Add a line such as TZ=America/Chicago (your own IANA timezone), then re-run." >&2
+  exit 1
+fi
+if ! valid_tz "$env_tz"; then
+  printf "%s/.env has TZ='%s', which isn't a usable IANA timezone name (expected Area/Location, e.g. America/Chicago).\n" "$(pwd)" "$env_tz" >&2
+  echo "Node would silently fall back to UTC and mis-date your evenings, so fix the name and re-run." >&2
   exit 1
 fi
 

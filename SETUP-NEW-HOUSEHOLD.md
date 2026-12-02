@@ -33,7 +33,9 @@ the server's local time, so a wrong or missing value would date evening chores a
 training sessions to the wrong day.
 
 On **either Docker path** — the prebuilt image and the build-from-source one — this is
-enforced: until you set `TZ`, `docker compose up` stops with an error naming `TZ`.
+enforced: until you set `TZ`, Docker Compose stops with an error naming it. That applies
+to *every* compose command, not only `up`, because Compose reads the whole file before
+running anything — so on the build path, set `TZ` before you `build`.
 
 The **manual (Node.js) path has no such gate**, because the check lives in
 `compose.yml`. There, a `TZ=` line in your `.env` is applied when you launch with
@@ -91,10 +93,19 @@ git clone https://github.com/mowngle/allowance
 cd allowance
 ```
 
-**1. Create your config file**
+**1. Create your config file, and set your timezone in it**
 ```sh
 cp .env.docker.example .env
 ```
+The template ships `TZ` blank. Set it now, before any other command, to your
+household's [IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones):
+```
+TZ=America/Chicago
+```
+This has to come first: every `docker compose` command interpolates this file, so
+while `TZ` is blank they all stop with an error naming it — `build` included, not
+just `up`. Day boundaries (chore due dates, training sessions) are computed in the
+container's local time, which is why the value is required rather than defaulted.
 
 **2. Build the image**
 ```sh
@@ -111,17 +122,7 @@ This **must** match the address you actually open in the browser, or logins are
 rejected (a SvelteKit cross-site safety check). Leave the secret lines blank —
 secrets auto-generate on first boot.
 
-**4. Set your timezone** in `.env`
-The template ships `TZ` blank. Set it to your household's
-[IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones):
-```
-TZ=America/Chicago
-```
-Day boundaries (chore due dates, training sessions) are computed in the container's
-local time, so this build path refuses to start until `TZ` is set — the same rule as
-the prebuilt image above.
-
-**5. Start it**
+**4. Start it**
 ```sh
 docker compose up -d
 ```
@@ -129,7 +130,7 @@ The first start automatically creates the database, applies migrations, and gene
 this household's own secrets. Your data lives in a Docker volume (`allowance-data`)
 and survives restarts and upgrades.
 
-**6. Open it:** `http://192.168.1.50:3000` (use *your* IP). Continue to
+**5. Open it:** `http://192.168.1.50:3000` (use *your* IP). Continue to
 [First-run setup](#first-run-setup) below.
 
 **Updating later:**
