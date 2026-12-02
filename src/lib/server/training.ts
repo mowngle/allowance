@@ -73,7 +73,7 @@ export function getOpenSession(familyId: string): OpenSession | null {
  * returned with `created: false` rather than erroring. Two phones tapping Start
  * at the same moment is a normal event, not a failure. The partial unique index
  * is the real guard — the catch below handles the cross-process race that the
- * in-transaction read cannot see.
+ * read above cannot see.
  */
 export function startSession(
   familyId: string,
@@ -105,4 +105,43 @@ export function startSession(
   const session = getOpenSession(familyId);
   if (!session) throw new Error('startSession: inserted session not found');
   return { session, created: true };
+}
+
+/** Close the open session, if any. Returns the session that was closed. */
+export function stopSession(familyId: string, now: number = Date.now()): OpenSession | null {
+  const open = getOpenSession(familyId);
+  if (!open) return null;
+  db.update(schema.activitySessions)
+    .set({ endedAt: now })
+    .where(eq(schema.activitySessions.id, open.id))
+    .run();
+  return open;
+}
+
+/**
+ * Abandon the open session. Sets endedAt = startedAt, producing a zero-length
+ * row that the MIN_COUNTED_MS rule already excludes from counts — no extra
+ * column, no delete, and the abandoned attempt stays visible in the log.
+ */
+export function discardSession(familyId: string): OpenSession | null {
+  const open = getOpenSession(familyId);
+  if (!open) return null;
+  db.update(schema.activitySessions)
+    .set({ endedAt: open.startedAt })
+    .where(eq(schema.activitySessions.id, open.id))
+    .run();
+  return open;
+}
+
+/**
+ * A session is stale once it passes its cap — the same instant the chime fires.
+ * The running state owns the first `capMinutes`; the stale state takes over from
+ * there. There is no third threshold.
+ */
+export function isStale(
+  startedAt: number,
+  capMinutes: number,
+  now: number = Date.now()
+): boolean {
+  return now > startedAt + capMinutes * 60_000;
 }
