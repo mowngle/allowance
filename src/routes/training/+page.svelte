@@ -34,12 +34,18 @@
   // where the page happens to be open and focused when the cap passes and the
   // phone suppressed the notification — so a synthesized beep is plenty, and
   // it avoids shipping (and 404-ing on) an audio asset.
-  let chimed = false;
   function playChime(): void {
     try {
       const Ctx = window.AudioContext ?? (window as any).webkitAudioContext;
       if (!Ctx) return;
       const ctx: AudioContext = new Ctx();
+      if (ctx.state === 'suspended') {
+        // Autoplay policy: no user gesture yet (always the case on iOS when
+        // this fires from a timer). It would never sound, so close it rather
+        // than leaking a context per cap crossing.
+        void ctx.close();
+        return;
+      }
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -58,9 +64,17 @@
     }
   }
 
-  $: if (browser && overCap && !chimed) {
-    chimed = true;
-    playChime();
+  // Which session the beep has already sounded for. Keyed by id so a second
+  // session in the same page lifetime re-arms the beep, and so a page that
+  // loads a session already past its cap does not beep for a crossing it
+  // never witnessed.
+  let chimedForSessionId: string | null = null;
+
+  $: if (browser && overCap && data.open && chimedForSessionId !== data.open.id) {
+    chimedForSessionId = data.open.id;
+    // `data.stale` was computed by the server at load. If it was already true
+    // the cap was crossed before this page existed, so latch without sounding.
+    if (!data.stale) playChime();
   }
 
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

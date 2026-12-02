@@ -41,6 +41,10 @@ describe('fireAlarm', () => {
       // A send failure must not be retried — the session is already marked as
       // chimed, and a retry would notify twice.
       expect(await fireAlarm(id, send)).toBe('sent');
+      // A retry inside fireAlarm would also return 'sent' — assert the count,
+      // or this test cannot catch the regression it exists for.
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(errorSpy).toHaveBeenCalled();
     } finally {
       errorSpy.mockRestore();
     }
