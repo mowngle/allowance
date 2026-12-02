@@ -23,6 +23,14 @@ you; it looks like `https://allowance-scoreboard.<name>.workers.dev`).
 - **Docker** (for the recommended and build paths) **or Node.js 20+** (for the manual path).
 - For the **recommended** path, nothing else — you just download two files (below). The **Advanced** paths instead clone the public repo `github.com/mowngle/allowance`.
 
+### `TZ` — required
+
+Set `TZ` to your household's timezone as an IANA name, for example
+`TZ=America/Chicago`. The app decides what "today" means in the server's local
+time, so an unset `TZ` leaves the container on UTC and evening chores and
+training sessions get dated to the following day. `docker compose up` fails
+with a clear message if it is missing.
+
 > **Tip:** give the host machine a **fixed IP** in your router (a "DHCP reservation").
 > Everyone's bookmarks and the app's security setting depend on the address not
 > changing.
