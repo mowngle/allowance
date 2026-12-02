@@ -2192,7 +2192,7 @@ This is the one behaviour no unit test covers end to end: a real chime arriving 
 4. **Stop the dev server** and start it again before the two minutes elapse.
 5. Confirm the log prints `[training-alarm] rearmed: 0 fired, 1 armed`.
 6. Wait out the cap. Confirm the notification arrives on the phone with the dog's name, and that tapping it opens `/training`.
-7. Confirm a second restart after the chime prints `rearmed: 0 fired, 0 armed` — `alarmedAt` must prevent a repeat.
+7. Restart a second time, with the session still open and already chimed. `rearmOpenSessions` logs only `if (fired || armed)`, so the correct result is **no `[training-alarm]` line at all** — silence is the proof that `alarmedAt` suppressed a repeat. Confirm too that `alarmed_at` in the database is unchanged rather than re-stamped.
 8. Tap **Stop**, then restore: `sqlite3 dev.db "UPDATE families SET cap_minutes = 15;"`
 
 - [ ] **Step 6: Commit**
