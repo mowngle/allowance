@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import TrainingDots from '$lib/components/TrainingDots.svelte';
   import type { PageData } from './$types';
   export let data: PageData;
   $: session = data.session!;
@@ -30,6 +31,32 @@
 <p class="mt-1 text-sm text-slate-600">
   Hi {session.personName} · <span class="capitalize">{session.role}</span>
 </p>
+
+<!-- Entry point for the training tracker. Both roles see it: anyone in the house
+     can train the dog, and /training is the only way in (the layout has no nav). -->
+<a
+  href="/training"
+  class="mt-5 flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm hover:bg-slate-50"
+>
+  <div>
+    <div class="font-semibold">
+      {data.training.dogName}
+      {#if data.training.running}
+        <span class="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-900">
+          training now
+        </span>
+      {/if}
+    </div>
+    <div class="mt-2">
+      <TrainingDots
+        count={data.training.todayCount}
+        targetMin={data.training.targetMin}
+        targetMax={data.training.targetMax}
+      />
+    </div>
+  </div>
+  <span class="text-slate-400">→</span>
+</a>
 
 {#if session.role === 'kid' && data.chores && data.progress}
   <!-- Balance card -->
