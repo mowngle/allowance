@@ -25,11 +25,12 @@ you; it looks like `https://allowance-scoreboard.<name>.workers.dev`).
 
 ### `TZ` — required
 
-Set `TZ` to your household's timezone as an IANA name, for example
-`TZ=America/Chicago`. The app decides what "today" means in the server's local
-time, so an unset `TZ` leaves the container on UTC and evening chores and
-training sessions get dated to the following day. `docker compose up` fails
-with a clear message if it is missing.
+The `.env` template ships with `TZ` **blank** on purpose. You must set it yourself to
+your household's timezone as an IANA name, for example `TZ=America/Chicago` or
+`TZ=Europe/London`. Nothing is filled in for you. The app decides what "today" means in
+the server's local time, so a wrong or missing value would date evening chores and
+training sessions to the wrong day. Until you set `TZ`, `docker compose up` fails with
+a message naming `TZ`.
 
 > **Tip:** give the host machine a **fixed IP** in your router (a "DHCP reservation").
 > Everyone's bookmarks and the app's security setting depend on the address not
