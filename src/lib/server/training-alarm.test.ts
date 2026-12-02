@@ -28,6 +28,31 @@ describe('capChimePayload', () => {
 });
 
 describe('fireAlarm', () => {
+  it('swallows a failed send: still returns sent and stays stamped', async () => {
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    const id = seedTrainingSession({
+      familyId: fam, personId: dad, localDate: '2026-12-01', startedAt: T,
+    });
+    const send = vi.fn().mockRejectedValue(new Error('push endpoint gone'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      // A send failure must not be retried — the session is already marked as
+      // chimed, and a retry would notify twice.
+      expect(await fireAlarm(id, send)).toBe('sent');
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    const row = db
+      .select()
+      .from(schema.activitySessions)
+      .where(eq(schema.activitySessions.id, id))
+      .get()!;
+    expect(row.alarmedAt).not.toBeNull();
+  });
+
   it('sends to the trainer and stamps alarmedAt', async () => {
     const fam = seedFamily();
     const dad = seedParent(fam, 'Dad');
