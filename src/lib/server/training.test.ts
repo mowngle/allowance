@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { db, schema } from '$lib/server/db';
-import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale, countForDate, lastSevenDays } from './training';
+import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale, countForDate, lastSevenDays, parseTrainingSettings } from './training';
 import { seedFamily, seedParent, seedTrainingSession } from './test/seed';
 
 // 2026-12-01 14:30 local time.
@@ -264,5 +264,62 @@ describe('lastSevenDays', () => {
     expect(byDate['2026-12-01']).toBe(2);
     expect(byDate['2026-11-28']).toBe(1);
     expect(days.reduce((n, d) => n + d.count, 0)).toBe(3);
+  });
+});
+
+describe('parseTrainingSettings', () => {
+  // Form values arrive as strings, so the tests use strings throughout.
+  const good = { dogName: 'Amos', capMinutes: '15', targetMin: '2', targetMax: '3' };
+  const err = (over: Record<string, unknown>) => {
+    const r = parseTrainingSettings({ ...good, ...over });
+    expect(r.ok).toBe(false);
+    return r.ok ? '' : r.error;
+  };
+
+  it('accepts valid settings and trims the name', () => {
+    const r = parseTrainingSettings({ ...good, dogName: '  Amos  ' });
+    expect(r).toEqual({
+      ok: true,
+      value: { dogName: 'Amos', capMinutes: 15, targetMin: 2, targetMax: 3 },
+    });
+  });
+
+  it('rejects an empty or whitespace-only name', () => {
+    expect(err({ dogName: '' })).toBe('Name cannot be empty.');
+    expect(err({ dogName: '   ' })).toBe('Name cannot be empty.');
+    expect(err({ dogName: null })).toBe('Name cannot be empty.');
+  });
+
+  it('rejects a cap that is not a whole number in 1..180', () => {
+    // The cap also bounds the chime's setTimeout delay, so both ends matter.
+    expect(err({ capMinutes: '15.5' })).toBe('Cap must be between 1 and 180 minutes.');
+    expect(err({ capMinutes: 'soon' })).toBe('Cap must be between 1 and 180 minutes.');
+    expect(err({ capMinutes: '0' })).toBe('Cap must be between 1 and 180 minutes.');
+    expect(err({ capMinutes: '-5' })).toBe('Cap must be between 1 and 180 minutes.');
+    expect(err({ capMinutes: '181' })).toBe('Cap must be between 1 and 180 minutes.');
+    expect(parseTrainingSettings({ ...good, capMinutes: '180' }).ok).toBe(true);
+    expect(parseTrainingSettings({ ...good, capMinutes: '1' }).ok).toBe(true);
+  });
+
+  it('rejects a daily target outside 1..10', () => {
+    expect(err({ targetMin: '0', targetMax: '3' })).toBe('Daily target must be between 1 and 10.');
+    expect(err({ targetMin: '11', targetMax: '11' })).toBe(
+      'Daily target must be between 1 and 10.'
+    );
+  });
+
+  it('rejects an upper target below the SUBMITTED lower one', () => {
+    // The comparison must use targetMin from this same submission, not the
+    // stored value, or one save can leave max below min.
+    expect(err({ targetMin: '4', targetMax: '3' })).toBe(
+      'The upper target must be at least the lower one.'
+    );
+    expect(parseTrainingSettings({ ...good, targetMin: '4', targetMax: '4' }).ok).toBe(true);
+  });
+
+  it('rejects an upper target above 10', () => {
+    expect(err({ targetMin: '2', targetMax: '11' })).toBe(
+      'The upper target must be at least the lower one.'
+    );
   });
 });

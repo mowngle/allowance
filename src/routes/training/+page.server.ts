@@ -12,6 +12,7 @@ import {
   isStale,
   countForDate,
   lastSevenDays,
+  MIN_COUNTED_MS,
 } from '$lib/server/training';
 import { armAlarm, disarmAlarm } from '$lib/server/training-alarm';
 import { todayIso } from '$lib/server/dates';
@@ -30,6 +31,13 @@ export const load: PageServerLoad = async ({ locals }) => {
     stale: open ? isStale(open.startedAt, config.capMinutes) : false,
     todayCount: countForDate(session.familyId, today),
     week: lastSevenDays(session.familyId, today),
+    // The clock the page counts against. A device whose clock drifts ahead of
+    // the server would otherwise show a wrong elapsed time — and, if ahead by
+    // more than the cap, the stale card the instant a session starts.
+    serverNow: Date.now(),
+    // Passed down rather than imported into the component: importing from
+    // $lib/server in a .svelte file would pull server code into the client bundle.
+    minCountedMs: MIN_COUNTED_MS,
   };
 };
 
@@ -52,8 +60,11 @@ export const actions: Actions = {
     const session = locals.session;
     if (!session) return fail(403, { error: 'Not allowed.' });
     const stopped = stopSession(session.familyId);
-    if (stopped) disarmAlarm(stopped.id);
-    return { ok: true };
+    if (!stopped) return { ok: true };
+    disarmAlarm(stopped.id);
+    // Tell the page when a session was too short to count, so a mis-tap reads
+    // as "too short" rather than as the app losing the session.
+    return { ok: true, elapsedMs: Date.now() - stopped.startedAt };
   },
 
   discard: async ({ locals }) => {

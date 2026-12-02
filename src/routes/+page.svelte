@@ -42,9 +42,17 @@
     <div class="font-semibold">
       {data.training.dogName}
       {#if data.training.running}
-        <span class="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-900">
-          training now
-        </span>
+        <!-- Amber when the session has passed its cap: the same state /training
+             shows as "Still training?". A stuck session must not read as normal. -->
+        {#if data.training.stale}
+          <span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
+            still running?
+          </span>
+        {:else}
+          <span class="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-900">
+            training now
+          </span>
+        {/if}
       {/if}
     </div>
     <div class="mt-2">
@@ -55,7 +63,7 @@
       />
     </div>
   </div>
-  <span class="text-slate-400">→</span>
+  <span class="text-slate-400" aria-hidden="true">→</span>
 </a>
 
 {#if session.role === 'kid' && data.chores && data.progress}

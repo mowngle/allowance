@@ -25,12 +25,22 @@ you; it looks like `https://allowance-scoreboard.<name>.workers.dev`).
 
 ### `TZ` — required
 
-The `.env` template ships with `TZ` **blank** on purpose. You must set it yourself to
-your household's timezone as an IANA name, for example `TZ=America/Chicago` or
+Both `.env` templates (`deploy/.env.example` for the quick start, `.env.docker.example`
+for the two Advanced paths) ship with `TZ` **blank** on purpose. You must set it yourself
+to your household's timezone as an IANA name, for example `TZ=America/Chicago` or
 `TZ=Europe/London`. Nothing is filled in for you. The app decides what "today" means in
 the server's local time, so a wrong or missing value would date evening chores and
-training sessions to the wrong day. Until you set `TZ`, `docker compose up` fails with
-a message naming `TZ`.
+training sessions to the wrong day.
+
+On **either Docker path** — the prebuilt image and the build-from-source one — this is
+enforced: until you set `TZ`, `docker compose up` stops with an error naming `TZ`.
+
+The **manual (Node.js) path has no such gate**, because the check lives in
+`compose.yml`. There, a `TZ=` line in your `.env` is applied when you launch with
+`node -r dotenv/config build` (Node 16 and later honour it), but if you leave it blank
+nothing fails — the app silently uses whatever timezone the host machine is set to. So
+on that path either set `TZ` yourself or make sure the host's own system timezone is
+your household's.
 
 > **Tip:** give the host machine a **fixed IP** in your router (a "DHCP reservation").
 > Everyone's bookmarks and the app's security setting depend on the address not
@@ -101,7 +111,17 @@ This **must** match the address you actually open in the browser, or logins are
 rejected (a SvelteKit cross-site safety check). Leave the secret lines blank —
 secrets auto-generate on first boot.
 
-**4. Start it**
+**4. Set your timezone** in `.env`
+The template ships `TZ` blank. Set it to your household's
+[IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones):
+```
+TZ=America/Chicago
+```
+Day boundaries (chore due dates, training sessions) are computed in the container's
+local time, so this build path refuses to start until `TZ` is set — the same rule as
+the prebuilt image above.
+
+**5. Start it**
 ```sh
 docker compose up -d
 ```
@@ -109,7 +129,7 @@ The first start automatically creates the database, applies migrations, and gene
 this household's own secrets. Your data lives in a Docker volume (`allowance-data`)
 and survives restarts and upgrades.
 
-**5. Open it:** `http://192.168.1.50:3000` (use *your* IP). Continue to
+**6. Open it:** `http://192.168.1.50:3000` (use *your* IP). Continue to
 [First-run setup](#first-run-setup) below.
 
 **Updating later:**
@@ -135,11 +155,15 @@ cp .env.docker.example .env
 npm run gen-secrets   # paste the 4 lines into .env
 ```
 (That's the root `.env.docker.example` template — used when running Node directly, not the `deploy/.env.example` from the quick start.)
-Then in `.env` set your address and a **local** database path:
+Then in `.env` set your address, a **local** database path, and your timezone:
 ```
 ORIGIN=http://192.168.1.50:3000
 DATABASE_URL=./allowance.db
+TZ=America/Chicago
 ```
+Nothing checks `TZ` on this path (the check lives in `compose.yml`), so if you leave it
+blank the app quietly follows the host machine's own timezone — see
+[`TZ` — required](#tz--required).
 
 **3. Set up the database, build, and run**
 ```sh

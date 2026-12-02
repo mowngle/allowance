@@ -39,6 +39,20 @@ detect_tz() {
   printf '%s' "$_tz"
 }
 
+# A usable IANA zone looks like Area/Location and, where the zoneinfo database
+# is present, must actually exist. Node silently falls back to UTC for a bad
+# name, so an unvalidated typo reproduces the very bug TZ exists to prevent.
+valid_tz() {
+  case "$1" in
+    */*) ;;
+    *) return 1 ;;
+  esac
+  if [ -d /usr/share/zoneinfo ] && [ ! -f "/usr/share/zoneinfo/$1" ]; then
+    return 1
+  fi
+  return 0
+}
+
 # 1. Preflight
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker isn't installed. Install it first: https://www.docker.com/products/docker-desktop/" >&2
@@ -81,19 +95,47 @@ else
   sed "s|^ORIGIN=.*|ORIGIN=$origin|" .env > "$tmp" && mv "$tmp" .env
   echo "Set ORIGIN=$origin"
 
+  # Every candidate — environment, detection, or typed at the prompt — goes
+  # through valid_tz. An unchecked name starts cleanly and then runs in UTC.
   tz="${ALLOWANCE_TZ:-}"
+  if [ -n "$tz" ] && ! valid_tz "$tz"; then
+    printf "ALLOWANCE_TZ='%s' isn't a usable IANA timezone name (expected Area/Location, e.g. America/Chicago) — ignoring it.\n" "$tz" >&2
+    tz=""
+  fi
+  asked=0
   if [ -z "$tz" ]; then
     tz="$(detect_tz)"
+    if [ -n "$tz" ] && ! valid_tz "$tz"; then tz=""; fi
     if [ -r /dev/tty ]; then
+      asked=1
       printf 'Detected timezone: %s\n' "${tz:-<none found>}"
-      printf 'Press Enter to use %s, or type a different IANA timezone (e.g. America/New_York): ' "${tz:-<none>}"
-      if read -r answer </dev/tty && [ -n "$answer" ]; then
-        tz="$answer"
+      tries=0
+      while [ "$tries" -lt 3 ]; do
+        tries=$((tries + 1))
+        printf 'Press Enter to use %s, or type a different IANA timezone (e.g. America/New_York): ' "${tz:-<none>}"
+        answer=""
+        read -r answer </dev/tty || answer=""
+        if [ -z "$answer" ]; then
+          # Bare Enter accepts the detected zone — but detection may have found
+          # nothing, in which case there is no value to accept.
+          if [ -n "$tz" ]; then break; fi
+          echo "Nothing was detected, so there's nothing to accept — type a name such as America/New_York." >&2
+        elif valid_tz "$answer"; then
+          tz="$answer"
+          break
+        else
+          printf "'%s' doesn't look like an IANA timezone name — it must be Area/Location, e.g. America/New_York or Europe/London.\n" "$answer" >&2
+        fi
+      done
+      if [ -z "$tz" ]; then
+        echo "Giving up after 3 tries without a valid timezone name." >&2
       fi
     fi
   fi
   if [ -z "$tz" ]; then
-    echo "Couldn't determine your timezone and there's no terminal to ask." >&2
+    if [ "$asked" -eq 0 ]; then
+      echo "Couldn't determine your timezone and there's no terminal to ask." >&2
+    fi
     echo "Set TZ= in $(pwd)/.env (e.g. TZ=America/Chicago), or re-run with ALLOWANCE_TZ=America/Chicago, then run: docker compose up -d" >&2
     exit 1
   fi

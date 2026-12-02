@@ -45,6 +45,46 @@ export function getTrainingConfig(familyId: string): TrainingConfig {
   return row;
 }
 
+export type TrainingSettingsInput = {
+  dogName: unknown;
+  capMinutes: unknown;
+  targetMin: unknown;
+  targetMax: unknown;
+};
+
+export type ParsedTrainingSettings =
+  | { ok: true; value: TrainingConfig }
+  | { ok: false; error: string };
+
+/**
+ * Validate submitted training settings. Pure — no database, no request — so the
+ * rules are testable on their own; /settings calls this and turns a failure into
+ * its fail(400, { error }).
+ *
+ * capMinutes is bounded at both ends because it also bounds the chime's
+ * setTimeout delay. targetMax is compared against the SUBMITTED targetMin, not
+ * the stored one, so one save cannot leave max below min.
+ */
+export function parseTrainingSettings(raw: TrainingSettingsInput): ParsedTrainingSettings {
+  const dogName = raw.dogName == null ? '' : String(raw.dogName).trim();
+  const capMinutes = Number(raw.capMinutes);
+  const targetMin = Number(raw.targetMin);
+  const targetMax = Number(raw.targetMax);
+
+  if (!dogName) return { ok: false, error: 'Name cannot be empty.' };
+  if (!Number.isInteger(capMinutes) || capMinutes < 1 || capMinutes > 180) {
+    return { ok: false, error: 'Cap must be between 1 and 180 minutes.' };
+  }
+  if (!Number.isInteger(targetMin) || targetMin < 1 || targetMin > 10) {
+    return { ok: false, error: 'Daily target must be between 1 and 10.' };
+  }
+  if (!Number.isInteger(targetMax) || targetMax < targetMin || targetMax > 10) {
+    return { ok: false, error: 'The upper target must be at least the lower one.' };
+  }
+
+  return { ok: true, value: { dogName, capMinutes, targetMin, targetMax } };
+}
+
 export function getOpenSession(familyId: string): OpenSession | null {
   const row = db
     .select({

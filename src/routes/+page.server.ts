@@ -18,7 +18,7 @@ import {
   getBalanceCents,
 } from '$lib/server/family';
 import { countMissedWeeks } from '$lib/server/payouts';
-import { getTrainingConfig, getOpenSession, countForDate } from '$lib/server/training';
+import { getTrainingConfig, getOpenSession, countForDate, isStale } from '$lib/server/training';
 import { todayIso } from '$lib/server/dates';
 import { requireFreshPin } from '$lib/server/pinGuard';
 import { sendToFamilyParents } from '$lib/server/push';
@@ -29,12 +29,16 @@ import { eq } from 'drizzle-orm';
 // training.ts is better-sqlite3 and must not be awaited (see its header).
 function trainingCard(familyId: string) {
   const config = getTrainingConfig(familyId);
+  const open = getOpenSession(familyId);
   return {
     dogName: config.dogName,
     targetMin: config.targetMin,
     targetMax: config.targetMax,
     todayCount: countForDate(familyId, todayIso()),
-    running: getOpenSession(familyId) !== null,
+    running: open !== null,
+    // Staleness is a property of the session, not of one page: every surface
+    // showing an open session must agree. /training shows the amber card.
+    stale: open !== null && isStale(open.startedAt, config.capMinutes),
   };
 }
 

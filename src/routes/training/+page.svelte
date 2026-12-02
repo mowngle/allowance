@@ -3,15 +3,41 @@
   import { browser } from '$app/environment';
   import { enhance } from '$app/forms';
   import TrainingDots from '$lib/components/TrainingDots.svelte';
-  import type { PageData } from './$types';
+  import type { ActionData, PageData } from './$types';
 
   export let data: PageData;
+  export let form: ActionData;
+
+  // The server owns the clock that decides staleness and which day a session
+  // belongs to, so elapsed time is measured against it: capture the offset once
+  // and add it to every local reading. A device whose clock has drifted then
+  // still agrees with the server's isStale by construction, instead of showing
+  // a wrong duration — or the stale card the instant a session starts.
+  const clockOffset = data.serverNow - Date.now();
+  const serverNow = () => Date.now() + clockOffset;
 
   // Elapsed time is derived from startedAt on every tick rather than counted up
   // from zero, so locking the phone and coming back shows the true elapsed time.
-  let nowMs = Date.now();
-  const tick = setInterval(() => (nowMs = Date.now()), 1000);
-  onDestroy(() => clearInterval(tick));
+  let nowMs = serverNow();
+
+  // Tick only while a session is open: the idle card has no clock to update, and
+  // an unconditional interval re-rendered the whole page every second forever.
+  // Keyed on the open session's id, and it refuses to start a second interval.
+  let tick: ReturnType<typeof setInterval> | null = null;
+  function syncTick(openId: string | null): void {
+    if (openId === null) {
+      if (tick !== null) {
+        clearInterval(tick);
+        tick = null;
+      }
+      return;
+    }
+    if (tick !== null) return;
+    nowMs = serverNow();
+    tick = setInterval(() => (nowMs = serverNow()), 1000);
+  }
+  $: if (browser) syncTick(data.open?.id ?? null);
+  onDestroy(() => syncTick(null));
 
   $: capMs = data.config.capMinutes * 60_000;
   $: elapsedMs = data.open ? Math.max(0, nowMs - data.open.startedAt) : 0;
@@ -110,6 +136,13 @@
         targetMax={data.config.targetMax}
       />
     </div>
+    <!-- A session under the counting threshold leaves the dots unchanged, which
+         on its own looks like the app lost it. Say which it was. -->
+    {#if form?.elapsedMs !== undefined && form.elapsedMs < data.minCountedMs}
+      <p class="mt-4 text-sm text-slate-500">
+        That was only {clock(form.elapsedMs)} — too short to count.
+      </p>
+    {/if}
   </div>
 {:else if data.stale || overCap}
   <!-- Stale: past the cap and nobody stopped it -->
@@ -118,19 +151,26 @@
     <div class="mt-1 text-sm opacity-80">
       {data.open?.personName} started {human(elapsedMs)} ago.
     </div>
-    <div class="mt-5 grid grid-cols-2 gap-3">
-      <form method="POST" action="?/stop" use:enhance>
-        <button class="w-full rounded-xl bg-brand-700 px-4 py-4 font-semibold text-white hover:bg-brand-800">
-          Stop
-        </button>
-      </form>
-      <form method="POST" action="?/discard" use:enhance>
-        <button class="w-full rounded-xl border-2 border-amber-700 px-4 py-4 font-semibold hover:bg-amber-200">
-          Discard
-        </button>
-      </form>
-    </div>
-    <p class="mt-3 text-xs opacity-70">
+    <!-- Stop keeps the running card's size and position: this card appears the
+         moment the chime arrives, when a tap is already in flight, so the
+         controls must not move under the thumb. Discard destroys the real
+         duration irreversibly, so it sits below as a small secondary control
+         rather than as a 50% target next to Stop. -->
+    <form method="POST" action="?/stop" use:enhance class="mt-5">
+      <button
+        class="w-full rounded-2xl bg-brand-700 px-6 py-8 text-2xl font-semibold text-white hover:bg-brand-800"
+      >
+        Stop
+      </button>
+    </form>
+    <form method="POST" action="?/discard" use:enhance class="mt-4">
+      <button
+        class="rounded-lg border border-amber-700/40 px-3 py-1.5 text-sm font-medium text-amber-900/70 hover:bg-amber-200 hover:text-amber-900"
+      >
+        Discard
+      </button>
+    </form>
+    <p class="mt-2 text-xs opacity-70">
       Discard if nobody actually trained — it stays in the log but doesn't count.
     </p>
   </div>
