@@ -8,7 +8,7 @@ import { db, schema } from '$lib/server/db';
 import { getBalanceCents } from '$lib/server/family';
 import { getKidLedger, recordDebit, recordAdjustment } from '$lib/server/ledger';
 import { ageOn } from '$lib/server/dates';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
   const session = locals.session;
@@ -52,6 +52,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const amountStr = data.get('amountDollars')?.toString();
     const description = data.get('description')?.toString() ?? '';
@@ -78,6 +80,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const amountStr = data.get('amountDollars')?.toString();
     const description = data.get('description')?.toString() ?? '';
