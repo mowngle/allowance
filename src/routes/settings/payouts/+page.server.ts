@@ -3,7 +3,7 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { db, schema } from '$lib/server/db';
 import { dollarsToCents, centsToDollars, parseOverride } from '$lib/server/payout-config';
 import { saveFamilyDefault, saveKidOverride, clearKidOverride } from '$lib/server/payout-settings';
@@ -66,6 +66,8 @@ function parseScheme(d: FormData): { mode: PayoutMode; rate: number; bonus: numb
 export const actions: Actions = {
   saveFamily: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const s = parseScheme(await request.formData());
     if (!s) return fail(400, { error: 'Amounts must be non-negative numbers.' });
     await saveFamilyDefault(locals.session.familyId, {
@@ -79,6 +81,8 @@ export const actions: Actions = {
 
   saveKid: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const d = await request.formData();
     const kidId = d.get('kidId')?.toString() ?? '';
     const s = parseScheme(d);
@@ -94,6 +98,8 @@ export const actions: Actions = {
 
   clearKid: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const kidId = (await request.formData()).get('kidId')?.toString() ?? '';
     if (!kidId) return fail(400, { error: 'Missing kid.' });
     await clearKidOverride(locals.session.familyId, kidId);

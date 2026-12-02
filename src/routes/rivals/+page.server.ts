@@ -3,7 +3,7 @@
 
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, error } from '@sveltejs/kit';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import {
   isConnected,
   registerHouse,
@@ -59,16 +59,19 @@ export const load: PageServerLoad = async ({ locals }) => {
   };
 };
 
-function requireParent(locals: App.Locals) {
+// Both halves of the gate, for every action on this page: the role check, and
+// the PIN freshness that `load` enforces for the page view. An action is
+// POST-able on its own and never runs `load`, so it has to check for itself.
+async function requireParent(locals: App.Locals) {
   if (!locals.session || locals.session.role !== 'parent') {
     return fail(403, { error: 'Parents only' });
   }
-  return null;
+  return freshPinFailure(locals.session);
 }
 
 export const actions: Actions = {
   connect: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const data = await request.formData();
     const url = data.get('url')?.toString().trim() ?? '';
@@ -83,7 +86,7 @@ export const actions: Actions = {
   },
 
   request: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const code = (await request.formData()).get('friendCode')?.toString().trim() ?? '';
     if (!code) return fail(400, { error: 'Enter a friend code.' });
@@ -96,7 +99,7 @@ export const actions: Actions = {
   },
 
   approve: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const id = (await request.formData()).get('fromHouseId')?.toString() ?? '';
     if (!id) return fail(400, { error: 'Missing house.' });
@@ -109,7 +112,7 @@ export const actions: Actions = {
   },
 
   decline: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const id = (await request.formData()).get('fromHouseId')?.toString() ?? '';
     if (!id) return fail(400, { error: 'Missing house.' });
@@ -122,7 +125,7 @@ export const actions: Actions = {
   },
 
   leave: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const id = (await request.formData()).get('houseId')?.toString() ?? '';
     if (!id) return fail(400, { error: 'Missing house.' });
@@ -135,7 +138,7 @@ export const actions: Actions = {
   },
 
   setCheer: async ({ locals, request }) => {
-    const bad = requireParent(locals);
+    const bad = await requireParent(locals);
     if (bad) return bad;
     const data = await request.formData();
     const kidId = data.get('kidId')?.toString() ?? '';

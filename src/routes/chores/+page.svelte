@@ -1,7 +1,8 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import type { PageData } from './$types';
+  import type { PageData, ActionData } from './$types';
   export let data: PageData;
+  export let form: ActionData;
 
   // Group chores by assignee for display
   $: byKid = data.kids.map((k) => ({
@@ -26,6 +27,10 @@
     + Add
   </a>
 </header>
+
+{#if form?.error}
+  <p class="mt-3 rounded bg-red-100 p-3 text-red-800 text-sm">{form.error}</p>
+{/if}
 
 <div class="mt-6 space-y-6">
   {#each byKid as group (group.kid.id)}
