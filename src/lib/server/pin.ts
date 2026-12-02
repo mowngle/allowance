@@ -59,7 +59,7 @@ export async function parentHasPin(personId: string): Promise<boolean> {
     .from(schema.persons)
     .where(eq(schema.persons.id, personId))
     .limit(1);
-  return !!rows[0]?.parentPinHash;
+  return !!rows[0]?.hash;
 }
 
 export type PinStatus =
@@ -73,7 +73,7 @@ export async function getPinStatus(personId: string, deviceId: string): Promise<
     .from(schema.persons)
     .where(eq(schema.persons.id, personId))
     .limit(1);
-  if (!personRows[0]?.parentPinHash) return { kind: 'no-pin-required' };
+  if (!personRows[0]?.hash) return { kind: 'no-pin-required' };
 
   const deviceRows = await db
     .select({ verifiedAt: schema.devices.parentPinVerifiedAt })
@@ -98,7 +98,7 @@ export async function verifyAndMarkPin(
     .from(schema.persons)
     .where(eq(schema.persons.id, personId))
     .limit(1);
-  const hash = rows[0]?.parentPinHash;
+  const hash = rows[0]?.hash;
   if (!hash) return false;
   const ok = await verifyPinHash(pin, hash);
   if (ok) {
