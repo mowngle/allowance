@@ -69,6 +69,8 @@ and launches). Prefer to see each step? Follow the manual version:
 
 **Update later:** `docker compose pull && docker compose up -d`.
 
+**Upgrading an existing install:** builds from this version on require `TZ` in your `.env`, so day boundaries (chore due dates, training sessions) land on your local midnight instead of UTC. Add a line such as `TZ=America/New_York`, using your own [IANA zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Without it, `docker compose up` stops with an error naming `TZ`.
+
 ---
 
 ## Advanced: build from source (Docker)
