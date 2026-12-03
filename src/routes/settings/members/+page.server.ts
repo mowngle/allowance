@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, error } from '@sveltejs/kit';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { listMembers, addKid, addParent, editMember, archiveMember, restoreMember } from '$lib/server/members';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -13,6 +13,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 export const actions: Actions = {
   addKid: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     try {
       await addKid({ familyId: locals.session.familyId, name: data.get('name')?.toString() ?? '', birthdate: data.get('birthdate')?.toString() ?? '' });
@@ -21,6 +23,8 @@ export const actions: Actions = {
   },
   addParent: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     try {
       await addParent({ familyId: locals.session.familyId, name: data.get('name')?.toString() ?? '' });
@@ -29,6 +33,8 @@ export const actions: Actions = {
   },
   edit: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const birthdate = data.get('birthdate')?.toString();
     try {
@@ -38,6 +44,8 @@ export const actions: Actions = {
   },
   archive: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     try {
       await archiveMember({ id: data.get('id')?.toString() ?? '', familyId: locals.session.familyId });
@@ -46,6 +54,8 @@ export const actions: Actions = {
   },
   restore: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') return fail(403, { error: 'Parents only' });
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     try {
       await restoreMember({ id: data.get('id')?.toString() ?? '', familyId: locals.session.familyId });

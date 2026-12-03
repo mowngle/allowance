@@ -12,7 +12,7 @@ import {
   approvePayoutBatch,
   skipPayoutBatch,
 } from '$lib/server/payouts';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
@@ -27,6 +27,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const cycleId = data.get('cycleId')?.toString();
     const amountStr = data.get('amountCents')?.toString();
@@ -47,6 +49,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const cycleId = data.get('cycleId')?.toString();
     const note = data.get('note')?.toString();
@@ -64,6 +68,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const cycleIds = data.getAll('cycleId').map((v) => v.toString());
     if (cycleIds.length === 0) return fail(400, { error: 'Nothing selected' });
@@ -84,6 +90,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const cycleIds = data.getAll('cycleId').map((v) => v.toString());
     if (cycleIds.length === 0) return fail(400, { error: 'Nothing selected' });

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import TrainingDots from '$lib/components/TrainingDots.svelte';
-  import type { PageData } from './$types';
+  import type { PageData, ActionData } from './$types';
   export let data: PageData;
+  export let form: ActionData;
   $: session = data.session!;
 
   function dollars(cents: number): string {
@@ -31,6 +32,10 @@
 <p class="mt-1 text-sm text-slate-600">
   Hi {session.personName} · <span class="capitalize">{session.role}</span>
 </p>
+
+{#if form?.error}
+  <p class="mt-3 rounded bg-red-100 p-3 text-red-800 text-sm">{form.error}</p>
+{/if}
 
 <!-- Entry point for the training tracker. Both roles see it: anyone in the house
      can train the dog, and /training is the only way in (the layout has no nav). -->
