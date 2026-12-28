@@ -23,6 +23,7 @@ describe('mDNS advertisement', () => {
     vi.clearAllMocks();
     vi.resetModules();
     delete process.env.PORT;
+    delete process.env.LAN_DISCOVERY;
   });
 
   it('publishes _allowance._tcp on PORT from env', async () => {
@@ -43,5 +44,23 @@ describe('mDNS advertisement', () => {
 
     const call = mocks.publishFn.mock.calls[0][0];
     expect(call.port).toBe(3000);
+  });
+
+  it('advertises nothing when LAN_DISCOVERY=off', async () => {
+    // A host running several households must not announce each of them on its
+    // own LAN: the names collide, and a tablet at home could find a relative's.
+    process.env.LAN_DISCOVERY = 'off';
+    const { startMdnsAdvertisement } = await import('./mdns');
+    startMdnsAdvertisement();
+
+    expect(mocks.publishFn).not.toHaveBeenCalled();
+  });
+
+  it('still advertises for any other LAN_DISCOVERY value', async () => {
+    process.env.LAN_DISCOVERY = 'on';
+    const { startMdnsAdvertisement } = await import('./mdns');
+    startMdnsAdvertisement();
+
+    expect(mocks.publishFn).toHaveBeenCalledOnce();
   });
 });
