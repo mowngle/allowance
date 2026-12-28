@@ -27,6 +27,10 @@ export const families = sqliteTable('families', {
   payoutFixedCents: integer('payout_fixed_cents').notNull().default(0),
   // ─── Dog training tracker ──────────────────────────────────────────────
   // One tracked activity per household, by design (see the spec's non-goals).
+  // Off for a new household: the tracker is opt-in from /settings, and while it
+  // is off no page mentions it. The migration that added this column switched it
+  // on for families that already existed, so nobody lost the feature.
+  trainingEnabled: integer('training_enabled', { mode: 'boolean' }).notNull().default(false),
   dogName: text('dog_name').notNull().default('Amos'),
   capMinutes: integer('cap_minutes').notNull().default(15),
   targetMin: integer('target_min').notNull().default(2),

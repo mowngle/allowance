@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { db, schema } from '$lib/server/db';
-import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale, countForDate, lastSevenDays, parseTrainingSettings } from './training';
+import { getTrainingConfig, getOpenSession, startSession, stopSession, discardSession, isStale, countForDate, lastSevenDays, parseTrainingSettings, isTrainingEnabled, setTrainingEnabled } from './training';
 import { seedFamily, seedParent, seedTrainingSession } from './test/seed';
 
 // 2026-12-01 14:30 local time.
@@ -321,5 +321,43 @@ describe('parseTrainingSettings', () => {
     expect(err({ targetMin: '2', targetMax: '11' })).toBe(
       'The upper target must be at least the lower one.'
     );
+  });
+});
+
+describe('the training on/off switch', () => {
+  it('is off for a newly created family', () => {
+    expect(isTrainingEnabled(seedFamily())).toBe(false);
+  });
+
+  it('turns on and off per family, leaving other families alone', () => {
+    const a = seedFamily('A');
+    const b = seedFamily('B');
+
+    setTrainingEnabled(a, true);
+    expect(isTrainingEnabled(a)).toBe(true);
+    expect(isTrainingEnabled(b)).toBe(false);
+
+    setTrainingEnabled(a, false);
+    expect(isTrainingEnabled(a)).toBe(false);
+  });
+
+  it('stops a running session when switched off, and hands it back', () => {
+    // The caller needs the session id to disarm its chime; a hidden feature
+    // must not leave a session open or a timer armed behind it.
+    const fam = seedFamily();
+    const dad = seedParent(fam, 'Dad');
+    setTrainingEnabled(fam, true);
+    const { session } = startSession(fam, dad, T);
+
+    const stopped = setTrainingEnabled(fam, false, T + 5 * 60_000);
+
+    expect(stopped?.id).toBe(session.id);
+    expect(getOpenSession(fam)).toBeNull();
+  });
+
+  it('returns null when switched off with nothing running', () => {
+    const fam = seedFamily();
+    setTrainingEnabled(fam, true);
+    expect(setTrainingEnabled(fam, false)).toBeNull();
   });
 });

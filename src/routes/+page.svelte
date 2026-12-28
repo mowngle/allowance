@@ -38,7 +38,9 @@
 {/if}
 
 <!-- Entry point for the training tracker. Both roles see it: anyone in the house
-     can train the dog, and /training is the only way in (the layout has no nav). -->
+     can train the dog, and /training is the only way in (the layout has no nav).
+     Absent entirely when the household has the tracker switched off. -->
+{#if data.training}
 <a
   href="/training"
   class="mt-5 flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm hover:bg-slate-50"
@@ -70,6 +72,7 @@
   </div>
   <span class="text-slate-400" aria-hidden="true">→</span>
 </a>
+{/if}
 
 {#if session.role === 'kid' && data.chores && data.progress}
   <!-- Balance card -->

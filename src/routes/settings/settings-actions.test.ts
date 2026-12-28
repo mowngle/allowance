@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { actions } from './+page.server';
 import { PIN_STALE_MESSAGE } from '$lib/server/pinGuard';
 import { parentHasPin, setParentPin, verifyPinHash, PIN_IDLE_MS } from '$lib/server/pin';
-import { getTrainingConfig } from '$lib/server/training';
+import { getTrainingConfig, isTrainingEnabled, startSession, getOpenSession } from '$lib/server/training';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
 import { seedFamily, seedParent, seedDevice } from '$lib/server/test/seed';
@@ -135,5 +135,55 @@ describe('POSTing a settings action with the gate satisfied', () => {
 
     expect(res).toEqual({ ok: true, message: 'PIN cleared.' });
     expect(await parentHasPin(session.personId)).toBe(false);
+  });
+});
+
+describe('the dog-training on/off switch', () => {
+  it('rejects a stale PIN with a 403, leaving the switch alone', async () => {
+    const { session } = parent({ verifiedAgoMs: PIN_IDLE_MS + 1000 });
+    await setParentPin(session.personId, '1234');
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const res = (await actions.setTrainingEnabled!(post(session, { enabled: '1' }))) as any;
+
+    expect(res.status).toBe(403);
+    expect(res.data).toEqual({ error: PIN_STALE_MESSAGE });
+    expect(isTrainingEnabled(session.familyId)).toBe(false);
+  });
+
+  it('rejects a kid', async () => {
+    const { session } = parent();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const res = (await actions.setTrainingEnabled!(
+      post({ ...session, role: 'kid' }, { enabled: '1' })
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    )) as any;
+
+    expect(res.status).toBe(403);
+    expect(isTrainingEnabled(session.familyId)).toBe(false);
+  });
+
+  it('turns the tracker on, then off again', async () => {
+    const { session } = parent();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const on = (await actions.setTrainingEnabled!(post(session, { enabled: '1' }))) as any;
+    expect(on).toEqual({ ok: true, message: 'Dog training turned on.' });
+    expect(isTrainingEnabled(session.familyId)).toBe(true);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const off = (await actions.setTrainingEnabled!(post(session, { enabled: '0' }))) as any;
+    expect(off).toEqual({ ok: true, message: 'Dog training turned off.' });
+    expect(isTrainingEnabled(session.familyId)).toBe(false);
+  });
+
+  it('closes a running session when turned off', async () => {
+    const { session } = parent();
+    await actions.setTrainingEnabled!(post(session, { enabled: '1' }));
+    startSession(session.familyId, session.personId);
+
+    await actions.setTrainingEnabled!(post(session, { enabled: '0' }));
+
+    expect(getOpenSession(session.familyId)).toBeNull();
   });
 });

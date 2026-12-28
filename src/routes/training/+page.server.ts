@@ -1,5 +1,8 @@
 // /training — start and stop a training session. Open to everyone in the
 // household: no PIN gate here. Only the configuration on /settings is gated.
+//
+// The whole route exists only for households that switched the tracker on. The
+// actions check that themselves: an action is POST-able without `load` running.
 
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
@@ -10,6 +13,7 @@ import {
   stopSession,
   discardSession,
   isStale,
+  isTrainingEnabled,
   countForDate,
   lastSevenDays,
   MIN_COUNTED_MS,
@@ -20,6 +24,7 @@ import { todayIso } from '$lib/server/dates';
 export const load: PageServerLoad = async ({ locals }) => {
   const session = locals.session;
   if (!session) throw redirect(303, '/claim');
+  if (!isTrainingEnabled(session.familyId)) throw redirect(303, '/');
 
   const config = getTrainingConfig(session.familyId);
   const open = getOpenSession(session.familyId);
@@ -45,6 +50,7 @@ export const actions: Actions = {
   start: async ({ locals }) => {
     const session = locals.session;
     if (!session) return fail(403, { error: 'Not allowed.' });
+    if (!isTrainingEnabled(session.familyId)) return fail(404, { error: 'Not available.' });
 
     // Idempotent: a double-tap returns the session already running, and must
     // not re-arm (that would reset its timer).
@@ -59,6 +65,7 @@ export const actions: Actions = {
   stop: async ({ locals }) => {
     const session = locals.session;
     if (!session) return fail(403, { error: 'Not allowed.' });
+    if (!isTrainingEnabled(session.familyId)) return fail(404, { error: 'Not available.' });
     // One clock for both answers: `now` is what gets persisted as endedAt and
     // what the page is told. Taking a second Date.now() here would let a stop
     // landing on the 60-second boundary be counted one way and explained the
@@ -75,6 +82,7 @@ export const actions: Actions = {
   discard: async ({ locals }) => {
     const session = locals.session;
     if (!session) return fail(403, { error: 'Not allowed.' });
+    if (!isTrainingEnabled(session.familyId)) return fail(404, { error: 'Not available.' });
     const dropped = discardSession(session.familyId);
     if (dropped) disarmAlarm(dropped.id);
     return { ok: true };

@@ -53,5 +53,7 @@ describe('activity_sessions schema', () => {
     expect(row.capMinutes).toBe(15);
     expect(row.targetMin).toBe(2);
     expect(row.targetMax).toBe(3);
+    // Off until a parent turns it on: a new household sees no dog tracker.
+    expect(row.trainingEnabled).toBe(false);
   });
 });
