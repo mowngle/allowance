@@ -9,6 +9,14 @@ let beaconTimer: ReturnType<typeof setInterval> | null = null;
 
 export function startMdnsAdvertisement(): void {
   if (instance) return;
+  // LAN_DISCOVERY=off silences both the mDNS record and the UDP beacon. For a
+  // host that serves a household from outside its own network (or several of
+  // them): the devices are not on this LAN, and broadcasting would only let
+  // someone else's tablet here discover the wrong household.
+  if (process.env.LAN_DISCOVERY?.toLowerCase() === 'off') {
+    console.log('[mdns] LAN_DISCOVERY=off, not advertising');
+    return;
+  }
   const port = parseInt(process.env.PORT || '3000', 10);
 
   // mDNS (works on most devices, but not Fire OS)
