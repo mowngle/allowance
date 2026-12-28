@@ -8,7 +8,7 @@ import {
   clearParentPin,
   verifyPinHash,
 } from '$lib/server/pin';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
 import { getTrainingConfig, parseTrainingSettings } from '$lib/server/training';
@@ -17,11 +17,9 @@ import { rearmOpenSessions } from '$lib/server/training-alarm';
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
   if (locals.session.role !== 'parent') throw error(403, 'Parents only');
-  // If a PIN is already set, gate this page behind a fresh PIN.
-  // If not, allow free access so the parent can set one for the first time.
-  if (await parentHasPin(locals.session.personId)) {
-    await requireFreshPin(locals.session, '/settings');
-  }
+  // Gate this page behind a fresh PIN. A parent who has set no PIN yet passes
+  // the gate by definition, so the page stays open for them to set a first one.
+  await requireFreshPin(locals.session, '/settings');
   return {
     hasPin: await parentHasPin(locals.session.personId),
     training: getTrainingConfig(locals.session.familyId),
@@ -29,10 +27,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
+  // A form action is POST-able on its own and never runs `load`, so the PIN
+  // gate in `load` does not cover it — each action re-checks freshness itself.
+  // A parent with no PIN set passes the check, which is what keeps the
+  // first-PIN case working; once a PIN exists, changing it needs a fresh one.
   setPin: async ({ locals, request }) => {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const pin = data.get('pin')?.toString() ?? '';
     const pin2 = data.get('pin2')?.toString() ?? '';
@@ -49,6 +53,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const currentPin = data.get('currentPin')?.toString() ?? '';
     const rows = await db
@@ -71,6 +77,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const parsed = parseTrainingSettings({
       dogName: data.get('dogName'),

@@ -92,3 +92,31 @@ export function seedTrainingSession(opts: {
     .run();
   return id;
 }
+
+/**
+ * A claimed device. `parentPinVerifiedAt` is the only field the PIN gate reads:
+ * null means this device has never had the parent's PIN entered on it.
+ */
+export function seedDevice(opts: {
+  familyId: string;
+  personId: string;
+  name?: string;
+  parentPinVerifiedAt?: number | null;
+}): string {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  db.insert(schema.devices)
+    .values({
+      id,
+      familyId: opts.familyId,
+      personId: opts.personId,
+      name: opts.name ?? 'Test Device',
+      kind: 'phone',
+      firstClaimedAt: now,
+      lastSeenAt: now,
+      cookieTokenHash: crypto.randomUUID(),
+      parentPinVerifiedAt: opts.parentPinVerifiedAt ?? null,
+    })
+    .run();
+  return id;
+}

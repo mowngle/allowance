@@ -1,9 +1,10 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import ReviewCard from '$lib/components/ReviewCard.svelte';
-  import type { PageData } from './$types';
+  import type { PageData, ActionData } from './$types';
 
   export let data: PageData;
+  export let form: ActionData;
 
   let expandedOlder = false;
   // Skipping the whole backlog has no un-skip anywhere in the app, so it gets
@@ -41,6 +42,10 @@
   <h1 class="text-2xl font-semibold">Weekly review</h1>
   <a href="/" class="text-sm text-slate-500 hover:text-slate-800 underline">← Home</a>
 </header>
+
+{#if form?.error}
+  <p class="mt-3 rounded bg-red-100 p-3 text-red-800 text-sm">{form.error}</p>
+{/if}
 
 {#if behindWeeks > 0}
   <div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

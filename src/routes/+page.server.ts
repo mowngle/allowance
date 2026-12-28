@@ -20,7 +20,7 @@ import {
 import { countMissedWeeks } from '$lib/server/payouts';
 import { getTrainingConfig, getOpenSession, countForDate, isStale } from '$lib/server/training';
 import { todayIso } from '$lib/server/dates';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { sendToFamilyParents } from '$lib/server/push';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
@@ -119,6 +119,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Not allowed.' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const instanceId = data.get('instanceId')?.toString();
     if (!instanceId) return fail(400, { error: 'Missing instance.' });
@@ -134,6 +136,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Not allowed.' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const instanceId = data.get('instanceId')?.toString();
     if (!instanceId) return fail(400, { error: 'Missing instance.' });

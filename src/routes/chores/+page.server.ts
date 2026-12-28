@@ -5,7 +5,7 @@ import { fail, redirect, error } from '@sveltejs/kit';
 import { eq, and } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { getFamilyChores, updateChore } from '$lib/server/choreAdmin';
-import { requireFreshPin } from '$lib/server/pinGuard';
+import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
@@ -34,6 +34,8 @@ export const actions: Actions = {
     if (!locals.session || locals.session.role !== 'parent') {
       return fail(403, { error: 'Parents only' });
     }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
     const data = await request.formData();
     const choreId = data.get('choreId')?.toString();
     const active = data.get('active') === 'true';
