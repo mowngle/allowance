@@ -175,6 +175,19 @@
 
 <section class="mt-4 rounded-xl border border-slate-200 bg-white p-4">
   <h2 class="font-medium">Dog training</h2>
+  {#if !data.trainingEnabled}
+    <!-- Off is the default for a new household: this one row is the only place
+         the tracker is mentioned until a parent turns it on. -->
+    <p class="text-xs text-slate-500 mt-1">
+      Off. Turn it on to log who trained the dog each day, with a chime when a session runs long.
+    </p>
+    <form method="POST" action="?/setTrainingEnabled" use:enhance class="mt-3">
+      <input type="hidden" name="enabled" value="1" />
+      <button class="w-full rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 py-2 text-sm font-medium">
+        Turn on
+      </button>
+    </form>
+  {:else}
   <p class="text-xs text-slate-500 mt-1">
     The chime fires on the trainer's phone if a session runs past the cap.
   </p>
@@ -230,4 +243,11 @@
       Save
     </button>
   </form>
+  <form method="POST" action="?/setTrainingEnabled" use:enhance class="mt-3">
+    <input type="hidden" name="enabled" value="0" />
+    <button class="w-full rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 py-2 text-sm font-medium">
+      Turn off dog training
+    </button>
+  </form>
+  {/if}
 </section>

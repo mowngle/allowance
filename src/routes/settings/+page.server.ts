@@ -11,8 +11,13 @@ import {
 import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { db, schema } from '$lib/server/db';
 import { eq } from 'drizzle-orm';
-import { getTrainingConfig, parseTrainingSettings } from '$lib/server/training';
-import { rearmOpenSessions } from '$lib/server/training-alarm';
+import {
+  getTrainingConfig,
+  parseTrainingSettings,
+  isTrainingEnabled,
+  setTrainingEnabled,
+} from '$lib/server/training';
+import { rearmOpenSessions, disarmAlarm } from '$lib/server/training-alarm';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.session) throw redirect(303, '/claim');
@@ -22,6 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   await requireFreshPin(locals.session, '/settings');
   return {
     hasPin: await parentHasPin(locals.session.personId),
+    trainingEnabled: isTrainingEnabled(locals.session.familyId),
     training: getTrainingConfig(locals.session.familyId),
   };
 };
@@ -68,6 +74,23 @@ export const actions: Actions = {
     if (!ok) return fail(400, { error: 'Wrong current PIN.' });
     await clearParentPin(locals.session.personId);
     return { ok: true, message: 'PIN cleared.' };
+  },
+
+  // The household's opt-in for the dog tracker. Turning it off stops a running
+  // session and disarms its chime, so nothing fires for a feature nobody can see.
+  setTrainingEnabled: async ({ locals, request }) => {
+    if (!locals.session || locals.session.role !== 'parent') {
+      return fail(403, { error: 'Parents only' });
+    }
+    const stale = await freshPinFailure(locals.session);
+    if (stale) return stale;
+    const data = await request.formData();
+    const enabled = data.get('enabled')?.toString() === '1';
+
+    const stopped = setTrainingEnabled(locals.session.familyId, enabled);
+    if (stopped) disarmAlarm(stopped.id);
+
+    return { ok: true, message: `Dog training turned ${enabled ? 'on' : 'off'}.` };
   },
 
   // The HTML min/max attributes are only a convenience; every rule is enforced

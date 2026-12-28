@@ -45,6 +45,42 @@ export function getTrainingConfig(familyId: string): TrainingConfig {
   return row;
 }
 
+/**
+ * Whether this household uses the dog tracker at all. Off by default; while it
+ * is off the home card, /training and its actions all behave as if the feature
+ * did not exist. Kept out of TrainingConfig on purpose: that type is what the
+ * settings form round-trips, and the switch is saved by its own action.
+ */
+export function isTrainingEnabled(familyId: string): boolean {
+  const row = db
+    .select({ enabled: schema.families.trainingEnabled })
+    .from(schema.families)
+    .where(eq(schema.families.id, familyId))
+    .get();
+  if (!row) throw new Error(`No such family: ${familyId}`);
+  return row.enabled;
+}
+
+/**
+ * Turn the tracker on or off. Switching off also stops a running session, in
+ * the same transaction, so a hidden feature never leaves one open behind it.
+ * Returns the session that was stopped (or null) so the caller can disarm its
+ * chime — this module owns no timers.
+ */
+export function setTrainingEnabled(
+  familyId: string,
+  enabled: boolean,
+  now: number = Date.now()
+): OpenSession | null {
+  return db.transaction(() => {
+    db.update(schema.families)
+      .set({ trainingEnabled: enabled })
+      .where(eq(schema.families.id, familyId))
+      .run();
+    return enabled ? null : stopSession(familyId, now);
+  });
+}
+
 export type TrainingSettingsInput = {
   dogName: unknown;
   capMinutes: unknown;

@@ -18,7 +18,13 @@ import {
   getBalanceCents,
 } from '$lib/server/family';
 import { countMissedWeeks } from '$lib/server/payouts';
-import { getTrainingConfig, getOpenSession, countForDate, isStale } from '$lib/server/training';
+import {
+  getTrainingConfig,
+  getOpenSession,
+  countForDate,
+  isStale,
+  isTrainingEnabled,
+} from '$lib/server/training';
 import { todayIso } from '$lib/server/dates';
 import { requireFreshPin, freshPinFailure } from '$lib/server/pinGuard';
 import { sendToFamilyParents } from '$lib/server/push';
@@ -27,7 +33,10 @@ import { eq } from 'drizzle-orm';
 
 // Home-page entry card for the dog-training tracker. Synchronous on purpose:
 // training.ts is better-sqlite3 and must not be awaited (see its header).
+// Null when the household has the tracker switched off — the page then renders
+// no card at all.
 function trainingCard(familyId: string) {
+  if (!isTrainingEnabled(familyId)) return null;
   const config = getTrainingConfig(familyId);
   const open = getOpenSession(familyId);
   return {
